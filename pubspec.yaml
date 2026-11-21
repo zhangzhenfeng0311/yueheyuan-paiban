@@ -1,0 +1,28 @@
+name: yueheyuan_paiban
+description: 悦和园社区物业日常巡查派单系统
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+  shared_preferences: ^2.2.3      # 本地持久化（用户、工单）
+  provider: ^6.1.2                # 状态管理
+  path_provider: ^2.1.4           # 文件路径（导出用）
+  share_plus: ^10.0.2             # 系统分享（导出 Excel）
+  excel: ^4.0.6                   # 生成 xlsx 台账
+  intl: ^0.19.0                   # 日期格式化
+  image_picker: ^1.1.2            # 拍照/选图
+  http: ^1.2.2                    # 云端接口预留
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

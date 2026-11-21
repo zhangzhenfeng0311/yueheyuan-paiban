@@ -1,0 +1,24 @@
+# Dart/Flutter 工具缓存
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+.fvm/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 编译产物
+build/
+*.apk
+*.ipa
+
+# Android 本地配置（含签名密钥，绝不外传）
+android/local.properties
+android/key.properties
+android/.gradle/
+
+# 日志
+*.log

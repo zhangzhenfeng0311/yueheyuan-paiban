@@ -1,0 +1,58 @@
+name: 构建悦和园巡查派单 APK
+
+# 触发方式：
+# 1. 手动：在 GitHub 仓库 Actions 页面点 "Run workflow"
+# 2. 自动：推送代码到 main / master 分支
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取源码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17（Android 编译必需）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 Flutter SDK（3.24.5 稳定版）
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+
+      - name: 生成 Android 构建骨架
+        # 本地工程只写了业务代码，gradle 等构建文件由 Flutter 官方模板在此自动生成
+        # 先清掉本地残留的残缺 android 目录，让官方模板全新生成，避免干扰
+        # --org 决定包名：com.yueheyuan.yueheyuan_paiban
+        run: |
+          rm -rf android
+          flutter create --org com.yueheyuan --project-name yueheyuan_paiban --platforms=android .
+
+      - name: 写入相机/相册权限清单
+        # 用带权限的清单覆盖默认清单（相机、相册、网络）
+        run: cp config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+
+      - name: 静态分析（发现问题只提示、不中断编译）
+        continue-on-error: true
+        run: flutter analyze
+
+      - name: 拉取依赖
+        run: flutter pub get
+
+      - name: 编译 Release APK
+        run: flutter build apk --release
+
+      - name: 上传 APK 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: 悦和园巡查派单-安卓安装包
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 90
