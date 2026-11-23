@@ -48,7 +48,7 @@ class _TaskListPageState extends State<TaskListPage> {
         case 'acting': return t.status == stActing || t.status == stRejected;
         case 'submitted': return t.status == stSubmitted;
         case 'closed': return t.status == stClosed;
-        case 'mine': return t.creatorId == me.id || me.role == 'manager';
+        case 'mine': return t.creatorId == me.id || me.isAdmin;
         case 'toMe': return t.assigneeId == me.id;
         default: return true;
       }

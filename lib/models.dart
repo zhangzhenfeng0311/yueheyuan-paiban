@@ -8,9 +8,10 @@ class AppUser {
   final String phone;
   final String dept;          // kefu/gongcheng/zhiwei/community/manager
   final String org;           // property/community
-  final String role;          // manager / executor
+  final String role;          // admin(系统管理员,最高权限) / executor
   final bool permPatrol;      // 社区物业日常巡视派单系统 使用权限
   final bool permInternal;    // 物业内部派单系统 使用权限
+  final bool approved;        // 新人注册需管理员审核，未通过不能使用系统
 
   AppUser({
     required this.id,
@@ -22,14 +23,24 @@ class AppUser {
     required this.role,
     this.permPatrol = true,
     this.permInternal = true,
+    this.approved = true,
   });
 
-  bool canUse(String module) => module == modInternal ? permInternal : permPatrol;
+  bool get isAdmin => role == 'admin';
+  bool canUse(String module) => approved && (module == modInternal ? permInternal : permPatrol);
+
+  AppUser copyWith({String? name, String? password, String? phone, String? dept, String? org, String? role, bool? permPatrol, bool? permInternal, bool? approved}) => AppUser(
+        id: id, name: name ?? this.name, password: password ?? this.password,
+        phone: phone ?? this.phone, dept: dept ?? this.dept, org: org ?? this.org,
+        role: role ?? this.role, permPatrol: permPatrol ?? this.permPatrol,
+        permInternal: permInternal ?? this.permInternal, approved: approved ?? this.approved,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id, 'name': name, 'password': password, 'phone': phone,
         'dept': dept, 'org': org, 'role': role,
         'permPatrol': permPatrol, 'permInternal': permInternal,
+        'approved': approved,
       };
 
   factory AppUser.fromJson(Map<String, dynamic> m) => AppUser(
@@ -39,10 +50,12 @@ class AppUser {
         phone: m['phone'] ?? '',
         dept: m['dept'] ?? '',
         org: m['org'] ?? '',
-        role: m['role'] ?? 'executor',
-        // 老数据（升级前注册的用户）默认两个模块都给，避免升级后突然没权限
+        // 老数据里 manager 升级为系统管理员
+        role: m['role'] == 'manager' ? 'admin' : (m['role'] ?? 'executor'),
         permPatrol: m['permPatrol'] ?? true,
         permInternal: m['permInternal'] ?? true,
+        // 升级前已存在的用户视为已审核
+        approved: m['approved'] ?? true,
       );
 }
 

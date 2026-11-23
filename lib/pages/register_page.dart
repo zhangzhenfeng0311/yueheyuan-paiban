@@ -42,7 +42,7 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
       permPatrol: _permPatrol, permInternal: _permInternal,
     );
     if (!ok) return _toast('用户名已存在');
-    _toast('注册成功：${_name.text.trim()}');
+    _toast('注册成功，待系统管理员审核：${_name.text.trim()}');
     Navigator.pop(context);
   }
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -50,7 +50,7 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
   @override
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(14), children: [
-      Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFF0AA2C).withOpacity(0.3))), child: const Text('注册后即加入系统：物业人员可在派单时按部门选中，社区人员归属社区居委会。系统入口权限见下方勾选。', style: TextStyle(fontSize: 12, color: Color(0xFFF4D9A4)))),
+      Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFFF0AA2C).withOpacity(0.3))), child: const Text('注册后进入待审核状态，须系统管理员审核通过才能使用。物业人员按部门归类、社区人员归居委会；系统入口权限见下方勾选。初始密码由本人设置，系统内置账号初始密码为 000000。', style: TextStyle(fontSize: 12, color: Color(0xFFF4D9A4)))),
       const SizedBox(height: 14),
       _card([
         _input('用户名 *', _name, '请输入姓名/用户名'),

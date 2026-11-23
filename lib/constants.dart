@@ -21,7 +21,7 @@ const List<Dept> kOrgTypes = [
 String deptLabel(String code) {
   for (final d in kDepts) if (d.code == code) return d.label;
   if (code == 'community') return '社区居委会';
-  if (code == 'manager') return '项目经理';
+  if (code == 'manager') return '系统管理员';
   return code.isEmpty ? '未设置' : code;
 }
 

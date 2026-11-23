@@ -8,6 +8,7 @@ import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
 import '../pages/module_gate_page.dart';
+import '../pages/admin_page.dart';
 import 'internal_list_page.dart';
 import 'internal_create_page.dart';
 import 'internal_detail_page.dart';
@@ -221,7 +222,7 @@ class _InternalMine extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(me.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             const SizedBox(height: 3),
-            Text('${deptLabel(me.dept)} · ${me.role == 'manager' ? '项目经理' : '执行人'}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+            Text('${deptLabel(me.dept)} · ${me.isAdmin ? '系统管理员（最高权限）' : '执行人'}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
           ]),
         ])),
         const SizedBox(height: 16),
@@ -229,7 +230,11 @@ class _InternalMine extends StatelessWidget {
         const SizedBox(height: 16),
         const Text('账号与权限', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),
-        FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())), child: const Text('注册 / 切换身份 / 设置两个系统的入口权限')),
+        if (store.isAdmin) ...[
+          FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPage())), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD4302B)), child: const Text('系统管理（审核 / 删人 / 授权 / 删单）')),
+          const SizedBox(height: 10),
+        ],
+        FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())), style: FilledButton.styleFrom(backgroundColor: const Color(0xFF3D8BF2)), child: const Text('注册 / 切换身份')),
         const SizedBox(height: 10),
         OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.apps_outlined, size: 18), label: const Text('返回模块选择（切换系统）'), style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 44), side: BorderSide(color: Colors.white24), foregroundColor: Colors.white)),
         const SizedBox(height: 16),

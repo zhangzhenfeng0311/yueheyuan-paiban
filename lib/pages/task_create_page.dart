@@ -108,7 +108,7 @@ class _TaskCreatePageState extends State<TaskCreatePage> {
           _dropdown('接单人 *', _assignee, assignees.map((u) => (u.id, u.name)).toList(), (v) => setState(() => _assignee = v)),
           _row('指派给我', TextButton(onPressed: () {
             final me = store.me;
-            if (me.role == 'manager') return _toast('经理无执行部门，请切换执行人身份');
+            if (me.isAdmin) return _toast('经理无执行部门，请切换执行人身份');
             setState(() { _dept = me.dept; _assignee = me.id; });
           }, child: const Text('点此指派给自己'))),
         ]),

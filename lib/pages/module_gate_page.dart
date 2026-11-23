@@ -8,6 +8,7 @@ import '../store.dart';
 import '../models.dart';
 import 'home_page.dart';
 import 'register_page.dart';
+import 'admin_page.dart';
 import '../internal/internal_home_page.dart';
 
 class ModuleGatePage extends StatelessWidget {
@@ -40,7 +41,7 @@ class ModuleGatePage extends StatelessWidget {
                 const SizedBox(width: 10),
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${me.name} · ${deptLabel(me.dept)}', style: const TextStyle(fontSize: 13, color: Colors.white)),
-                  Text(me.role == 'manager' ? '项目经理（可设置权限）' : '执行人', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                  Text(me.isAdmin ? '系统管理员（最高权限）' : '执行人', style: const TextStyle(fontSize: 11, color: Colors.white60)),
                 ]),
               ]),
             ]),
@@ -75,12 +76,23 @@ class ModuleGatePage extends StatelessWidget {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())),
-              icon: const Icon(Icons.manage_accounts_outlined, size: 18),
-              label: const Text('账号与权限管理（注册 / 切换身份 / 设置入口权限）'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 46), side: BorderSide(color: Colors.white24), foregroundColor: Colors.white),
-            ),
+            child: Column(children: [
+              if (store.isAdmin) ...[
+                FilledButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPage())),
+                  icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+                  label: const Text('系统管理（新人审核 / 删人 / 授权 / 删单）'),
+                  style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 46), backgroundColor: const Color(0xFFD4302B)),
+                ),
+                const SizedBox(height: 10),
+              ],
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())),
+                icon: const Icon(Icons.manage_accounts_outlined, size: 18),
+                label: const Text('账号与权限管理（注册 / 切换身份）'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 46), side: BorderSide(color: Colors.white24), foregroundColor: Colors.white),
+              ),
+            ]),
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 30)),
@@ -96,11 +108,17 @@ class ModuleGatePage extends StatelessWidget {
   }) {
     final allowed = store.me.canUse(mod);
     return GestureDetector(
-      onTap: allowed
-          ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => mod == modInternal ? const InternalHomePage() : const HomePage()))
-          : () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('当前账号没有该系统的使用权限，请联系项目经理开通')));
-            },
+      onTap: () {
+        if (!store.me.approved) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('账号尚未通过系统管理员审核，暂时不能使用')));
+          return;
+        }
+        if (!allowed) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('当前账号没有该系统的使用权限，请联系系统管理员开通')));
+          return;
+        }
+        Navigator.push(context, MaterialPageRoute(builder: (_) => mod == modInternal ? const InternalHomePage() : const HomePage()));
+      },
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
@@ -115,7 +133,7 @@ class ModuleGatePage extends StatelessWidget {
             Row(children: [
               Flexible(child: Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: allowed ? Colors.white : Colors.white38))),
               if (!allowed) const SizedBox(width: 6),
-              if (!allowed) Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)), child: const Text('无权限', style: TextStyle(fontSize: 10, color: Colors.white38))),
+              if (!allowed) Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)), child: Text(store.me.approved ? '无权限' : '待审核', style: const TextStyle(fontSize: 10, color: Colors.white38))),
             ]),
             const SizedBox(height: 6),
             Text(desc, style: const TextStyle(fontSize: 11, color: Colors.white54, height: 1.4)),
@@ -152,13 +170,13 @@ class AccountBody extends StatelessWidget {
     final store = context.watch<AppStore>();
     final me = store.me;
     return ListView(padding: const EdgeInsets.all(14), children: [
-      Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF3D8BF2).withOpacity(0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF3D8BF2).withOpacity(0.3))), child: Text(me.role == 'manager' ? '项目经理可给下方每位人员设置两个系统的入口权限；切换身份后可验证权限是否生效。' : '你当前可使用的系统由项目经理设置。下方为演示用身份切换。', style: const TextStyle(fontSize: 12, color: Color(0xFFA9CCFF)))),
+      Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF3D8BF2).withOpacity(0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF3D8BF2).withOpacity(0.3))), child: Text(me.isAdmin ? '系统管理员可给每位人员设置两个系统的入口权限；新人注册后须在「系统管理」里审核通过才能使用。' : '你当前可使用的系统由系统管理员设置。下方为演示用身份切换。', style: const TextStyle(fontSize: 12, color: Color(0xFFA9CCFF)))),
       const SizedBox(height: 14),
       const Text('人员与权限', style: TextStyle(fontSize: 14, color: Colors.white70)),
       const SizedBox(height: 8),
       ...store.users.map((u) => _userTile(context, store, u, me)),
       const SizedBox(height: 10),
-      FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _RegisterWithPermPage())), child: const Text('＋ 新人注册（可选系统权限）')),
+      FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _RegisterWithPermPage())), child: const Text('＋ 新人注册（提交后需管理员审核）')),
       const SizedBox(height: 24),
     ]);
   }
@@ -177,13 +195,13 @@ class AccountBody extends StatelessWidget {
             Text(u.name, style: TextStyle(fontSize: 13, color: on ? const Color(0xFFFFB3AE) : Colors.white)),
             if (on) const Text(' 当前', style: TextStyle(fontSize: 10, color: Color(0xFFFFB3AE))),
           ]),
-          subtitle: Text('${deptLabel(u.dept)}${u.phone.isNotEmpty ? ' · ${u.phone}' : ''}', style: const TextStyle(fontSize: 11, color: Colors.white38)),
-          trailing: on ? null : TextButton(onPressed: () { store.switchUser(u.id); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切换为 ${u.name}'))); }, child: const Text('切换')),
+          subtitle: Text('${deptLabel(u.dept)}${u.phone.isNotEmpty ? ' · ${u.phone}' : ''}${u.approved ? '' : ' · 待审核'}', style: const TextStyle(fontSize: 11, color: Colors.white38)),
+          trailing: on ? null : (u.approved ? TextButton(onPressed: () { store.switchUser(u.id); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切换为 ${u.name}'))); }, child: const Text('切换')) : const Text('待审核', style: TextStyle(fontSize: 11, color: Color(0xFFF0AA2C)))),
         ),
         Row(children: [
-          _permChip('巡视派单', u.permPatrol, store.me.role == 'manager' ? () => store.setPermissions(u.id, permPatrol: !u.permPatrol, permInternal: u.permInternal) : null),
+          _permChip('巡视派单', u.permPatrol, store.me.isAdmin ? () => store.setPermissions(u.id, permPatrol: !u.permPatrol, permInternal: u.permInternal) : null),
           const SizedBox(width: 8),
-          _permChip('内部派单', u.permInternal, store.me.role == 'manager' ? () => store.setPermissions(u.id, permPatrol: u.permPatrol, permInternal: !u.permInternal) : null),
+          _permChip('内部派单', u.permInternal, store.me.isAdmin ? () => store.setPermissions(u.id, permPatrol: u.permPatrol, permInternal: !u.permInternal) : null),
         ]),
       ]),
     );

@@ -23,11 +23,11 @@ class AppStore extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     // 用户：内置演示账号
     final builtin = <AppUser>[
-      AppUser(id: 'manager', name: '张经理', password: '123456', phone: '13800000000', dept: 'manager', org: 'property', role: 'manager'),
-      AppUser(id: 'u_wang', name: '王桂兰', password: '123456', phone: '13800000001', dept: 'kefu', org: 'property', role: 'executor'),
-      AppUser(id: 'u_li', name: '李建国', password: '123456', phone: '13800000002', dept: 'gongcheng', org: 'property', role: 'executor'),
-      AppUser(id: 'u_zhao', name: '赵大勇', password: '123456', phone: '13800000003', dept: 'zhiwei', org: 'property', role: 'executor'),
-      AppUser(id: 'u_sun', name: '孙梅', password: '123456', phone: '13800000004', dept: 'community', org: 'community', role: 'executor', permInternal: false),
+      AppUser(id: 'manager', name: '张振锋', password: '000000', phone: '13800000000', dept: 'manager', org: 'property', role: 'admin'),
+      AppUser(id: 'u_wang', name: '王桂兰', password: '000000', phone: '13800000001', dept: 'kefu', org: 'property', role: 'executor'),
+      AppUser(id: 'u_li', name: '李建国', password: '000000', phone: '13800000002', dept: 'gongcheng', org: 'property', role: 'executor'),
+      AppUser(id: 'u_zhao', name: '赵大勇', password: '000000', phone: '13800000003', dept: 'zhiwei', org: 'property', role: 'executor'),
+      AppUser(id: 'u_sun', name: '孙梅', password: '000000', phone: '13800000004', dept: 'community', org: 'community', role: 'executor', permInternal: false),
     ];
     final usersRaw = sp.getString(_kUsers);
     if (usersRaw != null) {
@@ -36,6 +36,11 @@ class AppStore extends ChangeNotifier {
       } catch (_) { users = builtin; }
     } else {
       users = builtin;
+    }
+    // v1.2 升级迁移：覆盖安装旧版时，把内置管理员统一为张振锋/最高权限/初始密码000000
+    final ai = users.indexWhere((u) => u.id == 'manager');
+    if (ai >= 0) {
+      users[ai] = users[ai].copyWith(name: '张振锋', password: '000000', role: 'admin', approved: true, permPatrol: true, permInternal: true);
     }
     // 工单
     final tasksRaw = sp.getString(_kTasks);
@@ -93,15 +98,17 @@ class AppStore extends ChangeNotifier {
   }
 
   AppUser get me => users.firstWhere((u) => u.id == currentUserId, orElse: () => users.first);
-  bool get isManager => me.role == 'manager';
+  bool get isAdmin => me.isAdmin;
+  List<AppUser> get pendingUsers => users.where((u) => !u.approved).toList();
   AppUser? userById(String id) {
     for (final u in users) if (u.id == id) return u;
     return null;
   }
   String userName(String id) => userById(id)?.name ?? id;
-  List<AppUser> usersOfDept(String code) => users.where((u) => u.dept == code).toList();
+  List<AppUser> usersOfDept(String code) => users.where((u) => u.dept == code && u.approved).toList();
 
   // ---- 用户操作 ----
+  /// 新人注册：进入待审核状态，不自动登录；须系统管理员审核通过后才能使用
   bool register({required String name, required String password, required String phone, required String org, String? dept, bool permPatrol = true, bool permInternal = true}) {
     if (users.any((u) => u.name == name.trim())) return false;
     final u = AppUser(
@@ -110,15 +117,19 @@ class AppStore extends ChangeNotifier {
       dept: org == 'community' ? 'community' : (dept ?? 'kefu'),
       org: org, role: 'executor',
       permPatrol: permPatrol, permInternal: permInternal,
+      approved: false,
     );
     users.add(u);
-    currentUserId = u.id;
     _persist();
     notifyListeners();
     return true;
   }
 
-  void switchUser(String id) { currentUserId = id; _persist(); notifyListeners(); }
+  void switchUser(String id) {
+    final u = userById(id);
+    if (u == null || !u.approved) return; // 未审核账号不能切换到使用
+    currentUserId = id; _persist(); notifyListeners();
+  }
 
   void addTask(Task t) { tasks.insert(0, t); _persist(); notifyListeners(); }
 
@@ -147,17 +158,50 @@ class AppStore extends ChangeNotifier {
     _persist(); notifyListeners();
   }
 
-  // ---- 权限操作 ----
-  /// 项目经理给已注册人员设置两个入口的使用权限
+  // ---- 系统管理员专属：审核 / 删人 / 授权 / 删单 ----
+  /// 新人注册审核：通过或拒绝（拒绝=直接移出用户库）
+  void approveUser(String id, bool pass) {
+    if (!me.isAdmin) return;
+    final i = users.indexWhere((u) => u.id == id);
+    if (i < 0) return;
+    if (pass) {
+      users[i] = users[i].copyWith(approved: true);
+    } else {
+      users.removeAt(i);
+    }
+    _persist(); notifyListeners();
+  }
+
+  /// 删除人员：系统管理员本人及管理员账号不可删
+  bool deleteUser(String id) {
+    if (!me.isAdmin || id == currentUserId) return false;
+    final u = userById(id);
+    if (u == null || u.isAdmin) return false;
+    users.removeWhere((x) => x.id == id);
+    _persist(); notifyListeners();
+    return true;
+  }
+
+  /// 人员板块授权：开关两个系统的入口权限
   void setPermissions(String userId, {required bool permPatrol, required bool permInternal}) {
+    if (!me.isAdmin) return;
     final i = users.indexWhere((u) => u.id == userId);
     if (i < 0) return;
-    final u = users[i];
-    users[i] = AppUser(
-      id: u.id, name: u.name, password: u.password, phone: u.phone,
-      dept: u.dept, org: u.org, role: u.role,
-      permPatrol: permPatrol, permInternal: permInternal,
-    );
+    users[i] = users[i].copyWith(permPatrol: permPatrol, permInternal: permInternal);
+    _persist(); notifyListeners();
+  }
+
+  /// 删除工单（巡视单）
+  void deleteTask(String id) {
+    if (!me.isAdmin) return;
+    tasks.removeWhere((t) => t.id == id);
+    _persist(); notifyListeners();
+  }
+
+  /// 删除派工单（内部）
+  void deleteWorkOrder(String id) {
+    if (!me.isAdmin) return;
+    workOrders.removeWhere((o) => o.id == id);
     _persist(); notifyListeners();
   }
 
@@ -197,11 +241,11 @@ class AppStore extends ChangeNotifier {
 
   void resetDemo() {
     users = [
-      AppUser(id: 'manager', name: '张经理', password: '123456', phone: '13800000000', dept: 'manager', org: 'property', role: 'manager'),
-      AppUser(id: 'u_wang', name: '王桂兰', password: '123456', phone: '13800000001', dept: 'kefu', org: 'property', role: 'executor'),
-      AppUser(id: 'u_li', name: '李建国', password: '123456', phone: '13800000002', dept: 'gongcheng', org: 'property', role: 'executor'),
-      AppUser(id: 'u_zhao', name: '赵大勇', password: '123456', phone: '13800000003', dept: 'zhiwei', org: 'property', role: 'executor'),
-      AppUser(id: 'u_sun', name: '孙梅', password: '123456', phone: '13800000004', dept: 'community', org: 'community', role: 'executor', permInternal: false),
+      AppUser(id: 'manager', name: '张振锋', password: '000000', phone: '13800000000', dept: 'manager', org: 'property', role: 'admin'),
+      AppUser(id: 'u_wang', name: '王桂兰', password: '000000', phone: '13800000001', dept: 'kefu', org: 'property', role: 'executor'),
+      AppUser(id: 'u_li', name: '李建国', password: '000000', phone: '13800000002', dept: 'gongcheng', org: 'property', role: 'executor'),
+      AppUser(id: 'u_zhao', name: '赵大勇', password: '000000', phone: '13800000003', dept: 'zhiwei', org: 'property', role: 'executor'),
+      AppUser(id: 'u_sun', name: '孙梅', password: '000000', phone: '13800000004', dept: 'community', org: 'community', role: 'executor', permInternal: false),
     ];
     tasks = _demoTasks();
     workOrders = _demoOrders();

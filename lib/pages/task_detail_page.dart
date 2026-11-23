@@ -27,7 +27,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     final st = kStatus[t.status] ?? kStatus[stActing]!;
     final me = store.me;
     final isExec = me.id == t.assigneeId;
-    final canReview = me.role == 'manager' || me.id == t.creatorId;
+    final canReview = me.isAdmin || me.id == t.creatorId;
 
     return Scaffold(
       appBar: AppBar(title: const Text('任务详情'), actions: [

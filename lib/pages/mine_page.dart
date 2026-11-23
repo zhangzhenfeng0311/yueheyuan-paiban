@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../constants.dart';
 import '../store.dart';
 import 'module_gate_page.dart';
+import 'admin_page.dart';
 
 class MinePage extends StatelessWidget {
   const MinePage({super.key});
@@ -23,7 +24,7 @@ class MinePage extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(me.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 3),
-              Text('${deptLabel(me.dept)} · ${me.role == 'manager' ? '派单人 / 项目经理' : '执行人'}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+              Text('${deptLabel(me.dept)} · ${me.isAdmin ? '系统管理员（最高权限）' : '执行人'}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
             ]),
           ]),
           const SizedBox(height: 8),
@@ -36,9 +37,18 @@ class MinePage extends StatelessWidget {
         const SizedBox(height: 16),
         const Text('账号与权限', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),
+        if (store.isAdmin) ...[
+          FilledButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPage())),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD4302B)),
+            child: const Text('系统管理（审核 / 删人 / 授权 / 删单）'),
+          ),
+          const SizedBox(height: 10),
+        ],
         FilledButton(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())),
-          child: const Text('注册 / 切换身份 / 设置两个系统的入口权限'),
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF3D8BF2)),
+          child: const Text('注册 / 切换身份'),
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(

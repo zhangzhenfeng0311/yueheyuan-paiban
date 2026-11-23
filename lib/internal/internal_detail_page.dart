@@ -31,7 +31,7 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
     final st = kWoStatus[o.status] ?? kWoStatus[woPending]!;
     final me = store.me;
     final isAssignee = me.id == o.assigneeId;
-    final canVerify = me.role == 'manager' || me.id == o.creatorId;
+    final canVerify = me.isAdmin || me.id == o.creatorId;
 
     return Scaffold(
       appBar: AppBar(title: const Text('派工单详情'), actions: [
