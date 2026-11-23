@@ -1,4 +1,5 @@
 /// 数据模型：用户 + 工单
+import 'constants.dart';
 
 class AppUser {
   final String id;
@@ -35,17 +36,17 @@ class AppUser {
       );
 }
 
-class Feedback {
+class TaskFeedback {
   final String status;   // 已完成 / 进行中 / 未完成
   final String time;
   final String note;
   final int photoCount;
-  Feedback({required this.status, required this.time, required this.note, this.photoCount = 0});
+  TaskFeedback({required this.status, required this.time, required this.note, this.photoCount = 0});
 
   Map<String, dynamic> toJson() => {
         'status': status, 'time': time, 'note': note, 'photoCount': photoCount,
       };
-  factory Feedback.fromJson(Map<String, dynamic> m) => Feedback(
+  factory TaskFeedback.fromJson(Map<String, dynamic> m) => TaskFeedback(
         status: m['status'] ?? '', time: m['time'] ?? '', note: m['note'] ?? '',
         photoCount: m['photoCount'] ?? 0,
       );
@@ -80,7 +81,7 @@ class Task {
   final String creatorId;
   final String created;
   final int photoCount;
-  final Feedback? feedback;
+  final TaskFeedback? feedback;
   final Review? review;
 
   Task({
@@ -118,7 +119,7 @@ class Task {
         creatorId: m['creatorId'] ?? '',
         created: m['created'] ?? '',
         photoCount: m['photoCount'] ?? 0,
-        feedback: m['feedback'] != null ? Feedback.fromJson(Map<String, dynamic>.from(m['feedback'])) : null,
+        feedback: m['feedback'] != null ? TaskFeedback.fromJson(Map<String, dynamic>.from(m['feedback'])) : null,
         review: m['review'] != null ? Review.fromJson(Map<String, dynamic>.from(m['review'])) : null,
       );
 }

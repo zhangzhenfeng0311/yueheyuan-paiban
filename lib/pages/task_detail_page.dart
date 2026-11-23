@@ -77,7 +77,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
         const SizedBox(height: 10),
         FilledButton(onPressed: () {
           if (_fbNote.text.trim().isEmpty) return _toast('请填写执行备注');
-          store.submitFeedback(t.id, Feedback(status: _fbStatus, time: DateTime.now().toString().substring(0, 16), note: _fbNote.text.trim(), photoCount: t.photoCount));
+          store.submitFeedback(t.id, TaskFeedback(status: _fbStatus, time: DateTime.now().toString().substring(0, 16), note: _fbNote.text.trim(), photoCount: t.photoCount));
           _toast('执行反馈已提交，等待复查');
         }, child: const Text('提交执行反馈')),
       ]);

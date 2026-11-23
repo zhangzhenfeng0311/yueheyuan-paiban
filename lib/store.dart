@@ -54,8 +54,8 @@ class AppStore extends ChangeNotifier {
     String plus(int n) => DateTime.now().add(Duration(days: n)).toIso8601String().slice(0, 10);
     return [
       Task(id: 't1', title: '3号楼2单元楼道纸箱废品堆物，堵塞疏散通道', foundDate: today(), foundTime: '08:30', building: '3号楼', unit: '2单元', detail: '2层楼梯平台', dept: 'kefu', assigneeId: 'u_wang', deadline: plus(2), reviewDate: plus(3), remark: '限两日内清理完毕，清理前后拍照', status: stActing, creatorId: 'manager', created: '$today 08:30'),
-      Task(id: 't2', title: '7号楼消防车通道电动车占道', foundDate: plus(-1), foundTime: '15:10', building: '7号楼', unit: '不属单元', detail: '单元门前消防通道', dept: 'zhiwei', assigneeId: 'u_zhao', deadline: plus(1), reviewDate: plus(2), remark: '立即劝离并规范停放', status: stSubmitted, creatorId: 'manager', created: '${plus(-1)} 15:10', feedback: Feedback(status: '已完成', time: '$today 09:20', note: '已将3辆电动车移至车棚，通道恢复畅通')),
-      Task(id: 't3', title: '10号楼1单元废旧家具堆放公共区域', foundDate: plus(-4), foundTime: '10:00', building: '10号楼', unit: '1单元', detail: '1层电梯厅', dept: 'gongcheng', assigneeId: 'u_li', deadline: plus(-2), reviewDate: plus(-1), remark: '联系业主清运', status: stClosed, creatorId: 'manager', created: '${plus(-4)} 10:00', feedback: Feedback(status: '已完成', time: '${plus(-2)} 16:40', note: '已清运并现场复核无遗留'), review: Review(result: '通过', time: '${plus(-1)} 09:00', note: '现场干净，闭环')),
+      Task(id: 't2', title: '7号楼消防车通道电动车占道', foundDate: plus(-1), foundTime: '15:10', building: '7号楼', unit: '不属单元', detail: '单元门前消防通道', dept: 'zhiwei', assigneeId: 'u_zhao', deadline: plus(1), reviewDate: plus(2), remark: '立即劝离并规范停放', status: stSubmitted, creatorId: 'manager', created: '${plus(-1)} 15:10', feedback: TaskFeedback(status: '已完成', time: '$today 09:20', note: '已将3辆电动车移至车棚，通道恢复畅通')),
+      Task(id: 't3', title: '10号楼1单元废旧家具堆放公共区域', foundDate: plus(-4), foundTime: '10:00', building: '10号楼', unit: '1单元', detail: '1层电梯厅', dept: 'gongcheng', assigneeId: 'u_li', deadline: plus(-2), reviewDate: plus(-1), remark: '联系业主清运', status: stClosed, creatorId: 'manager', created: '${plus(-4)} 10:00', feedback: TaskFeedback(status: '已完成', time: '${plus(-2)} 16:40', note: '已清运并现场复核无遗留'), review: Review(result: '通过', time: '${plus(-1)} 09:00', note: '现场干净，闭环')),
     ];
   }
 
@@ -96,7 +96,7 @@ class AppStore extends ChangeNotifier {
 
   void addTask(Task t) { tasks.insert(0, t); _persist(); notifyListeners(); }
 
-  void submitFeedback(String id, Feedback fb) {
+  void submitFeedback(String id, TaskFeedback fb) {
     final i = tasks.indexWhere((t) => t.id == id);
     if (i < 0) return;
     final t = tasks[i];

@@ -113,7 +113,7 @@ class _TaskCreatePageState extends State<TaskCreatePage> {
           }, child: const Text('点此指派给自己'))),
         ]),
         _card([
-          _dropdown('初始状态', _rectify, ['进行中', '未完成', '已完成'].map((s) => (s, s)).toList(), (v) => setState(() => _rectify = v)),
+          _dropdown('初始状态', _rectify, ['进行中', '未完成', '已完成'].map((s) => (s, s)).toList(), (v) => setState(() => _rectify = v ?? _rectify)),
           _row('整改期限', TextButton(onPressed: () => _pickDate(false), child: Text(_deadline ?? '选择日期'))),
           _row('复查日期', TextButton(onPressed: () async {
             final d = await showDatePicker(context: context, initialDate: DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime(2030));
