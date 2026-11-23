@@ -54,3 +54,41 @@ Future<void> exportTasksExcel(List<Task> tasks, {required String Function(String
   await file.writeAsBytes(bytes);
   await Share.shareXFiles([XFile(file.path)], subject: name);
 }
+
+/// 物业内部派工单台账导出：字段照纸质派工单
+Future<void> exportWorkOrdersExcel(List<WorkOrder> orders, {required String Function(String) userName}) async {
+  final excel = Excel.createExcel();
+  final sheet = excel['内部派工单台账'];
+  excel.delete('Sheet1');
+
+  final heads = <String>[
+    '序号', '派工单号', 'No.', '房间号', '报修内容', '开单人', '接单人',
+    '报修时间', '接单时间', '到现场时间', '完成情况', '完成时间',
+    '产生费用(元)', '费用大写', '满意度', '业主签字', '现场照片数',
+    '当前状态', '验收时间', '验收意见',
+  ];
+  sheet.appendRow([TextCellValue('物业内部派单系统 · 派工单台账（共 ${orders.length} 单）')]);
+  sheet.appendRow(heads.map((h) => TextCellValue(h)).toList());
+
+  final sorted = [...orders]..sort((a, b) => b.reportTime.compareTo(a.reportTime));
+  int idx = 1;
+  for (final o in sorted) {
+    final row = <String>[
+      '${idx++}', o.id, o.serial, o.room, o.content,
+      userName(o.creatorId), userName(o.assigneeId),
+      o.reportTime, o.acceptTime, o.arriveTime, o.result, o.finishTime,
+      o.fee, o.feeUpper, o.satisfaction, o.ownerSign, '${o.photoCount}',
+      kWoStatus[o.status]?.label ?? o.status, o.verifyTime, o.verifyNote,
+    ];
+    sheet.appendRow(row.map((c) => TextCellValue(c)).toList());
+  }
+
+  final bytes = excel.encode();
+  if (bytes == null) return;
+  final dir = await getTemporaryDirectory();
+  final now = DateTime.now();
+  final name = '悦和园内部派工单台账_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}.xlsx';
+  final file = File('${dir.path}/$name');
+  await file.writeAsBytes(bytes);
+  await Share.shareXFiles([XFile(file.path)], subject: name);
+}

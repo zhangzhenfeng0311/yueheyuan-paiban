@@ -58,6 +58,43 @@ const Map<String, StatusMeta> kStatus = {
   stRejected: StatusMeta('整改中', 0xFFE34B4B),
 };
 
+// ============ 两大模块 ============
+/// 入口模块：patrol=社区物业日常巡视派单，internal=物业内部派单（客服→工程/秩维修缮单）
+const String modPatrol = 'patrol';
+const String modInternal = 'internal';
+
+class ModuleMeta {
+  final String code;
+  final String title;
+  final String desc;
+  final int color;
+  final String icon; // 用于入口卡展示 emoji，避免依赖图标字体差异
+  const ModuleMeta(this.code, this.title, this.desc, this.color, this.icon);
+}
+
+const List<ModuleMeta> kModules = [
+  ModuleMeta(modPatrol, '社区物业日常巡视派单系统', '巡视发现问题 → 派单 → 执行 → 复查销项', 0xFFD4302B, '🔍'),
+  ModuleMeta(modInternal, '物业内部派单系统', '客服开派工单 → 接单 → 到场 → 完工 → 验收', 0xFF3D8BF2, '🔧'),
+];
+
+// ============ 内部派工单状态 ============
+const String woPending = 'wo_pending';     // 待接单
+const String woAccepted = 'wo_accepted';   // 已接单（处理中）
+const String woArrived = 'wo_arrived';     // 已到场
+const String woDone = 'wo_done';           // 已完工待验收
+const String woClosed = 'wo_closed';       // 已验收闭环
+
+const Map<String, StatusMeta> kWoStatus = {
+  woPending: StatusMeta('待接单', 0xFFE8912C),
+  woAccepted: StatusMeta('处理中', 0xFF5AA9F0),
+  woArrived: StatusMeta('已到场', 0xFF8F6CF2),
+  woDone: StatusMeta('待验收', 0xFFF0AA2C),
+  woClosed: StatusMeta('已验收', 0xFF1FB573),
+};
+
+/// 满意度选项（派工单原件口径）
+const List<String> kSatisfaction = ['非常满意', '满意', '一般', '不满意'];
+
 // ============ 主题色 ============
 const int colorRed = 0xFFD4302B;
 const int colorRedDeep = 0xFF7D1A17;

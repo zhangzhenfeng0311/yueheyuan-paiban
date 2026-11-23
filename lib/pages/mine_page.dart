@@ -1,10 +1,10 @@
-/// 我的页：身份切换、新人注册入口、数据、导出、重置
+/// 我的页（巡视派单模块内）：账号权限管理入口、数据、返回模块选择
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants.dart';
 import '../store.dart';
-import 'register_page.dart';
+import 'module_gate_page.dart';
 
 class MinePage extends StatelessWidget {
   const MinePage({super.key});
@@ -26,29 +26,34 @@ class MinePage extends StatelessWidget {
               Text('${deptLabel(me.dept)} · ${me.role == 'manager' ? '派单人 / 项目经理' : '执行人'}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
             ]),
           ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            _permTag('巡视派单', me.permPatrol, const Color(0xFFD4302B)),
+            const SizedBox(width: 8),
+            _permTag('内部派单', me.permInternal, const Color(0xFF3D8BF2)),
+          ]),
         ]),
         const SizedBox(height: 16),
-        const Text('演示：切换身份', style: TextStyle(fontSize: 14, color: Colors.white70)),
+        const Text('账号与权限', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),
-        _card(store.users.map((u) {
-          final on = u.id == me.id;
-          return ListTile(
-            dense: true,
-            leading: Icon(Icons.person_outline, size: 18, color: on ? const Color(0xFFFFB3AE) : Colors.white38),
-            title: Text(u.name, style: TextStyle(fontSize: 13, color: on ? const Color(0xFFFFB3AE) : Colors.white)),
-            subtitle: Text('${deptLabel(u.dept)}${u.phone.isNotEmpty ? ' · ${u.phone}' : ''}', style: const TextStyle(fontSize: 11, color: Colors.white38)),
-            trailing: on ? const Text('当前', style: TextStyle(fontSize: 11, color: Color(0xFFFFB3AE))) : null,
-            onTap: () { store.switchUser(u.id); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切换为 ${u.name}'))); },
-          );
-        }).toList()),
+        FilledButton(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())),
+          child: const Text('注册 / 切换身份 / 设置两个系统的入口权限'),
+        ),
         const SizedBox(height: 10),
-        FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterPage())), child: const Text('＋ 新人注册')),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.apps_outlined, size: 18),
+          label: const Text('返回模块选择（切换系统）'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 44), side: BorderSide(color: Colors.white24), foregroundColor: Colors.white),
+        ),
         const SizedBox(height: 16),
         const Text('数据', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),
         _card([
-          _kv('任务总数', '${store.tasks.length}'),
+          _kv('巡视单总数', '${store.tasks.length}'),
           _kv('已闭环', '$closed'),
+          _kv('内部派工单', '${store.workOrders.length}'),
           _kv('注册人数', '${store.users.length}'),
         ]),
         const SizedBox(height: 10),
@@ -64,6 +69,9 @@ class MinePage extends StatelessWidget {
       ]),
     );
   }
+
+  Widget _permTag(String label, bool on, Color color) => Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: on ? color.withOpacity(0.16) : Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(8), border: Border.all(color: on ? color : Colors.white12)), child: Text('$label ${on ? "✓" : "✗"}', style: TextStyle(fontSize: 10.5, color: on ? color : Colors.white38)));
+
   Widget _card(List<Widget> children) => Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)), child: Column(children: children));
   Widget _kv(String k, String v) => Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(k, style: const TextStyle(fontSize: 12.5, color: Colors.white54)), Text(v, style: const TextStyle(fontSize: 12.5))]));
 }

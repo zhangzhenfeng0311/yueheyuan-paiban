@@ -9,6 +9,8 @@ class AppUser {
   final String dept;          // kefu/gongcheng/zhiwei/community/manager
   final String org;           // property/community
   final String role;          // manager / executor
+  final bool permPatrol;      // 社区物业日常巡视派单系统 使用权限
+  final bool permInternal;    // 物业内部派单系统 使用权限
 
   AppUser({
     required this.id,
@@ -18,11 +20,16 @@ class AppUser {
     required this.dept,
     required this.org,
     required this.role,
+    this.permPatrol = true,
+    this.permInternal = true,
   });
+
+  bool canUse(String module) => module == modInternal ? permInternal : permPatrol;
 
   Map<String, dynamic> toJson() => {
         'id': id, 'name': name, 'password': password, 'phone': phone,
         'dept': dept, 'org': org, 'role': role,
+        'permPatrol': permPatrol, 'permInternal': permInternal,
       };
 
   factory AppUser.fromJson(Map<String, dynamic> m) => AppUser(
@@ -33,6 +40,9 @@ class AppUser {
         dept: m['dept'] ?? '',
         org: m['org'] ?? '',
         role: m['role'] ?? 'executor',
+        // 老数据（升级前注册的用户）默认两个模块都给，避免升级后突然没权限
+        permPatrol: m['permPatrol'] ?? true,
+        permInternal: m['permInternal'] ?? true,
       );
 }
 
@@ -121,5 +131,82 @@ class Task {
         photoCount: m['photoCount'] ?? 0,
         feedback: m['feedback'] != null ? TaskFeedback.fromJson(Map<String, dynamic>.from(m['feedback'])) : null,
         review: m['review'] != null ? Review.fromJson(Map<String, dynamic>.from(m['review'])) : null,
+      );
+}
+
+/// 物业内部派工单（照金海燕物业东坝分公司悦和园项目纸质派工单字段）
+/// 流程：客服开单 → 接单人接单 → 到现场 → 完工(费用/满意度/业主签字) → 开单人验收
+class WorkOrder {
+  final String id;            // 派工单号 JHY-DBF-YHY-25-xxxx
+  final String serial;        // No. 0000654
+  final String room;          // 房间号
+  final String content;       // 报修内容
+  final String creatorId;     // 开单人
+  final String assigneeId;    // 接单人
+  final String reportTime;    // 报修时间
+  final String acceptTime;    // 接单时间
+  final String arriveTime;    // 到现场时间
+  final String finishTime;    // 完成时间
+  final String result;        // 完成情况
+  final String fee;           // 产生费用（元）
+  final String feeUpper;      // 费用大写
+  final String satisfaction;  // 满意度
+  final String ownerSign;     // 业主签字
+  final String status;
+  final int photoCount;
+  final String verifyTime;    // 验收时间
+  final String verifyNote;    // 验收意见
+
+  WorkOrder({
+    required this.id, required this.serial, required this.room,
+    required this.content, required this.creatorId, required this.assigneeId,
+    required this.reportTime, this.acceptTime = '', this.arriveTime = '',
+    this.finishTime = '', this.result = '', this.fee = '', this.feeUpper = '',
+    this.satisfaction = '', this.ownerSign = '',
+    this.status = woPending, this.photoCount = 0,
+    this.verifyTime = '', this.verifyNote = '',
+  });
+
+  WorkOrder copyWith({
+    String? acceptTime, String? arriveTime, String? finishTime, String? result,
+    String? fee, String? feeUpper, String? satisfaction, String? ownerSign,
+    String? status, int? photoCount, String? verifyTime, String? verifyNote,
+  }) => WorkOrder(
+        id: id, serial: serial, room: room, content: content,
+        creatorId: creatorId, assigneeId: assigneeId, reportTime: reportTime,
+        acceptTime: acceptTime ?? this.acceptTime,
+        arriveTime: arriveTime ?? this.arriveTime,
+        finishTime: finishTime ?? this.finishTime,
+        result: result ?? this.result,
+        fee: fee ?? this.fee,
+        feeUpper: feeUpper ?? this.feeUpper,
+        satisfaction: satisfaction ?? this.satisfaction,
+        ownerSign: ownerSign ?? this.ownerSign,
+        status: status ?? this.status,
+        photoCount: photoCount ?? this.photoCount,
+        verifyTime: verifyTime ?? this.verifyTime,
+        verifyNote: verifyNote ?? this.verifyNote,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id, 'serial': serial, 'room': room, 'content': content,
+        'creatorId': creatorId, 'assigneeId': assigneeId, 'reportTime': reportTime,
+        'acceptTime': acceptTime, 'arriveTime': arriveTime, 'finishTime': finishTime,
+        'result': result, 'fee': fee, 'feeUpper': feeUpper,
+        'satisfaction': satisfaction, 'ownerSign': ownerSign,
+        'status': status, 'photoCount': photoCount,
+        'verifyTime': verifyTime, 'verifyNote': verifyNote,
+      };
+
+  factory WorkOrder.fromJson(Map<String, dynamic> m) => WorkOrder(
+        id: m['id'] ?? '', serial: m['serial'] ?? '', room: m['room'] ?? '',
+        content: m['content'] ?? '', creatorId: m['creatorId'] ?? '',
+        assigneeId: m['assigneeId'] ?? '', reportTime: m['reportTime'] ?? '',
+        acceptTime: m['acceptTime'] ?? '', arriveTime: m['arriveTime'] ?? '',
+        finishTime: m['finishTime'] ?? '', result: m['result'] ?? '',
+        fee: m['fee'] ?? '', feeUpper: m['feeUpper'] ?? '',
+        satisfaction: m['satisfaction'] ?? '', ownerSign: m['ownerSign'] ?? '',
+        status: m['status'] ?? woPending, photoCount: m['photoCount'] ?? 0,
+        verifyTime: m['verifyTime'] ?? '', verifyNote: m['verifyNote'] ?? '',
       );
 }

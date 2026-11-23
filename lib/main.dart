@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'theme.dart';
 import 'store.dart';
-import 'pages/home_page.dart';
 import 'pages/login_page.dart';
 import 'pages/register_page.dart';
+import 'pages/module_gate_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,8 +40,8 @@ class AppGate extends StatelessWidget {
         body: Center(child: CircularProgressIndicator(color: Color(0xFFD4302B))),
       );
     }
-    // 试用版默认已登录（张经理）；正式版可在登录页做账号密码校验
-    return const HomePage();
+    // 启动先进模块选择页，按当前用户权限进入两个系统之一
+    return const ModuleGatePage();
   }
 }
 

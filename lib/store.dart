@@ -10,11 +10,13 @@ import 'models.dart';
 class AppStore extends ChangeNotifier {
   List<AppUser> users = [];
   List<Task> tasks = [];
+  List<WorkOrder> workOrders = [];
   String currentUserId = 'manager';
   bool loaded = false;
 
   static const String _kUsers = 'yhy_users_v1';
   static const String _kTasks = 'yhy_tasks_v1';
+  static const String _kOrders = 'yhy_workorders_v1';
   static const String _kCur = 'yhy_cur_user_v1';
 
   Future<void> load() async {
@@ -25,7 +27,7 @@ class AppStore extends ChangeNotifier {
       AppUser(id: 'u_wang', name: '王桂兰', password: '123456', phone: '13800000001', dept: 'kefu', org: 'property', role: 'executor'),
       AppUser(id: 'u_li', name: '李建国', password: '123456', phone: '13800000002', dept: 'gongcheng', org: 'property', role: 'executor'),
       AppUser(id: 'u_zhao', name: '赵大勇', password: '123456', phone: '13800000003', dept: 'zhiwei', org: 'property', role: 'executor'),
-      AppUser(id: 'u_sun', name: '孙梅', password: '123456', phone: '13800000004', dept: 'community', org: 'community', role: 'executor'),
+      AppUser(id: 'u_sun', name: '孙梅', password: '123456', phone: '13800000004', dept: 'community', org: 'community', role: 'executor', permInternal: false),
     ];
     final usersRaw = sp.getString(_kUsers);
     if (usersRaw != null) {
@@ -44,6 +46,15 @@ class AppStore extends ChangeNotifier {
     } else {
       tasks = _demoTasks();
     }
+    // 内部派工单
+    final ordersRaw = sp.getString(_kOrders);
+    if (ordersRaw != null) {
+      try {
+        workOrders = (jsonDecode(ordersRaw) as List).map((e) => WorkOrder.fromJson(e)).toList();
+      } catch (_) { workOrders = _demoOrders(); }
+    } else {
+      workOrders = _demoOrders();
+    }
     currentUserId = sp.getString(_kCur) ?? 'manager';
     loaded = true;
     notifyListeners();
@@ -59,10 +70,24 @@ class AppStore extends ChangeNotifier {
     ];
   }
 
+  List<WorkOrder> _demoOrders() {
+    final now = DateTime.now();
+    final day = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final pre = '${now.subtract(const Duration(days: 2)).year}-${now.subtract(const Duration(days: 2)).month.toString().padLeft(2, '0')}-${now.subtract(const Duration(days: 2)).day.toString().padLeft(2, '0')}';
+    return [
+      WorkOrder(id: 'JHY-DBF-YHY-25-0001', serial: 'No.0000651', room: '5号楼2单元301', content: '厨房水管接口渗水，需上门检修', creatorId: 'u_wang', assigneeId: 'u_li', reportTime: '$day 09:15', status: woPending),
+      WorkOrder(id: 'JHY-DBF-YHY-25-0002', serial: 'No.0000652', room: '8号楼1单元1202', content: '卫生间地漏返味，现场查看', creatorId: 'u_wang', assigneeId: 'u_li', reportTime: '$day 10:20', acceptTime: '$day 10:35', status: woAccepted),
+      WorkOrder(id: 'JHY-DBF-YHY-25-0003', serial: 'No.0000653', room: '10号楼2单元602', content: '楼道照明灯不亮，需更换灯管', creatorId: 'u_wang', assigneeId: 'u_zhao', reportTime: '$day 13:05', acceptTime: '$day 13:20', arriveTime: '$day 13:45', status: woArrived),
+      WorkOrder(id: 'JHY-DBF-YHY-25-0004', serial: 'No.0000654', room: '3号楼1单元402', content: '客厅插座跳闸，业主报修', creatorId: 'u_wang', assigneeId: 'u_li', reportTime: '$pre 14:10', acceptTime: '$pre 14:25', arriveTime: '$pre 14:50', finishTime: '$pre 15:40', result: '更换空气开关，线路排查正常', fee: '85', feeUpper: '捌拾伍元整', satisfaction: '满意', ownerSign: '业主已签字', status: woDone),
+      WorkOrder(id: 'JHY-DBF-YHY-25-0005', serial: 'No.0000650', room: '6号楼2单元901', content: '入户门门锁故障，开关不畅', creatorId: 'u_wang', assigneeId: 'u_zhao', reportTime: '$pre 08:30', acceptTime: '$pre 08:45', arriveTime: '$pre 09:10', finishTime: '$pre 10:00', result: '门锁调试并加润滑油，使用正常', fee: '0', feeUpper: '零元整', satisfaction: '非常满意', ownerSign: '业主已签字', status: woClosed, verifyTime: '$pre 11:00', verifyNote: '客服回访确认已完成'),
+    ];
+  }
+
   Future<void> _persist() async {
     final sp = await SharedPreferences.getInstance();
     await sp.setString(_kUsers, jsonEncode(users.map((u) => u.toJson()).toList()));
     await sp.setString(_kTasks, jsonEncode(tasks.map((t) => t.toJson()).toList()));
+    await sp.setString(_kOrders, jsonEncode(workOrders.map((o) => o.toJson()).toList()));
     await sp.setString(_kCur, currentUserId);
     // TODO(云端): 接独立 CloudBase 环境后，在这里同步 users/tasks 到云端集合
   }
@@ -77,13 +102,14 @@ class AppStore extends ChangeNotifier {
   List<AppUser> usersOfDept(String code) => users.where((u) => u.dept == code).toList();
 
   // ---- 用户操作 ----
-  bool register({required String name, required String password, required String phone, required String org, String? dept}) {
+  bool register({required String name, required String password, required String phone, required String org, String? dept, bool permPatrol = true, bool permInternal = true}) {
     if (users.any((u) => u.name == name.trim())) return false;
     final u = AppUser(
       id: 'u_reg_${DateTime.now().millisecondsSinceEpoch}',
       name: name.trim(), password: password, phone: phone.trim(),
       dept: org == 'community' ? 'community' : (dept ?? 'kefu'),
       org: org, role: 'executor',
+      permPatrol: permPatrol, permInternal: permInternal,
     );
     users.add(u);
     currentUserId = u.id;
@@ -121,15 +147,64 @@ class AppStore extends ChangeNotifier {
     _persist(); notifyListeners();
   }
 
+  // ---- 权限操作 ----
+  /// 项目经理给已注册人员设置两个入口的使用权限
+  void setPermissions(String userId, {required bool permPatrol, required bool permInternal}) {
+    final i = users.indexWhere((u) => u.id == userId);
+    if (i < 0) return;
+    final u = users[i];
+    users[i] = AppUser(
+      id: u.id, name: u.name, password: u.password, phone: u.phone,
+      dept: u.dept, org: u.org, role: u.role,
+      permPatrol: permPatrol, permInternal: permInternal,
+    );
+    _persist(); notifyListeners();
+  }
+
+  // ---- 内部派工单操作 ----
+  void addWorkOrder(WorkOrder o) { workOrders.insert(0, o); _persist(); notifyListeners(); }
+
+  void _replaceOrder(WorkOrder o) {
+    final i = workOrders.indexWhere((x) => x.id == o.id);
+    if (i >= 0) { workOrders[i] = o; _persist(); notifyListeners(); }
+  }
+
+  void acceptOrder(String id) {
+    final o = workOrders.firstWhere((x) => x.id == id, orElse: () => workOrders.first);
+    _replaceOrder(o.copyWith(acceptTime: _now(), status: woAccepted));
+  }
+
+  void arriveOrder(String id) {
+    final o = workOrders.firstWhere((x) => x.id == id, orElse: () => workOrders.first);
+    _replaceOrder(o.copyWith(arriveTime: _now(), status: woArrived));
+  }
+
+  void finishOrder(String id, {required String result, required String fee, required String feeUpper, required String satisfaction, required String ownerSign, int photoCount = 0}) {
+    final o = workOrders.firstWhere((x) => x.id == id, orElse: () => workOrders.first);
+    _replaceOrder(o.copyWith(
+      finishTime: _now(), result: result, fee: fee, feeUpper: feeUpper,
+      satisfaction: satisfaction, ownerSign: ownerSign,
+      photoCount: photoCount > 0 ? photoCount : o.photoCount, status: woDone,
+    ));
+  }
+
+  void verifyOrder(String id, {required bool pass, required String note}) {
+    final o = workOrders.firstWhere((x) => x.id == id, orElse: () => workOrders.first);
+    _replaceOrder(o.copyWith(status: pass ? woClosed : woAccepted, verifyTime: _now(), verifyNote: note));
+  }
+
+  String _now() => DateTime.now().toString().slice(0, 16);
+
   void resetDemo() {
     users = [
       AppUser(id: 'manager', name: '张经理', password: '123456', phone: '13800000000', dept: 'manager', org: 'property', role: 'manager'),
       AppUser(id: 'u_wang', name: '王桂兰', password: '123456', phone: '13800000001', dept: 'kefu', org: 'property', role: 'executor'),
       AppUser(id: 'u_li', name: '李建国', password: '123456', phone: '13800000002', dept: 'gongcheng', org: 'property', role: 'executor'),
       AppUser(id: 'u_zhao', name: '赵大勇', password: '123456', phone: '13800000003', dept: 'zhiwei', org: 'property', role: 'executor'),
-      AppUser(id: 'u_sun', name: '孙梅', password: '123456', phone: '13800000004', dept: 'community', org: 'community', role: 'executor'),
+      AppUser(id: 'u_sun', name: '孙梅', password: '123456', phone: '13800000004', dept: 'community', org: 'community', role: 'executor', permInternal: false),
     ];
     tasks = _demoTasks();
+    workOrders = _demoOrders();
     currentUserId = 'manager';
     _persist(); notifyListeners();
   }

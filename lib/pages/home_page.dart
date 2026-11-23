@@ -82,12 +82,18 @@ class _HomeBody extends StatelessWidget {
                 gradient: LinearGradient(colors: [Color(0xFF7D1A17), Color(0xFFB32620), Color(0xFF8A1F1B)]),
                 borderRadius: BorderRadius.only(bottomLeft: Radius.circular(24), bottomRight: Radius.circular(24)),
               ),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('悦和园社区物业日常巡查派单系统', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
-                  SizedBox(height: 4),
-                  Text('发现 · 派单 · 执行 · 复查 · 留痕', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                  Row(children: [
+                    const Expanded(child: Text('悦和园社区物业日常巡查派单系统', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white))),
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: Colors.white.withOpacity(0.18), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white30)), child: const Text('切换模块', style: TextStyle(fontSize: 10.5, color: Colors.white))),
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  const Text('发现 · 派单 · 执行 · 复查 · 留痕', style: TextStyle(fontSize: 12, color: Colors.white70)),
                 ],
               ),
             ),
