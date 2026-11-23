@@ -64,14 +64,17 @@ class TaskFeedback {
   final String time;
   final String note;
   final int photoCount;
-  TaskFeedback({required this.status, required this.time, required this.note, this.photoCount = 0});
+  final List<String> photoPaths;
+  TaskFeedback({required this.status, required this.time, required this.note, this.photoCount = 0, this.photoPaths = const []});
 
   Map<String, dynamic> toJson() => {
         'status': status, 'time': time, 'note': note, 'photoCount': photoCount,
+        'photoPaths': photoPaths,
       };
   factory TaskFeedback.fromJson(Map<String, dynamic> m) => TaskFeedback(
         status: m['status'] ?? '', time: m['time'] ?? '', note: m['note'] ?? '',
         photoCount: m['photoCount'] ?? 0,
+        photoPaths: (m['photoPaths'] as List?)?.map((e) => e.toString()).toList() ?? const [],
       );
 }
 
@@ -104,6 +107,7 @@ class Task {
   final String creatorId;
   final String created;
   final int photoCount;
+  final List<String> photoPaths;   // 现场照片（含水印）本地路径
   final TaskFeedback? feedback;
   final Review? review;
 
@@ -113,7 +117,7 @@ class Task {
     required this.detail, required this.dept, required this.assigneeId,
     required this.deadline, required this.reviewDate, required this.remark,
     required this.status, required this.creatorId, required this.created,
-    this.photoCount = 0, this.feedback, this.review,
+    this.photoCount = 0, this.photoPaths = const [], this.feedback, this.review,
   });
 
   Map<String, dynamic> toJson() => {
@@ -121,7 +125,7 @@ class Task {
         'building': building, 'unit': unit, 'detail': detail, 'dept': dept,
         'assigneeId': assigneeId, 'deadline': deadline, 'reviewDate': reviewDate,
         'remark': remark, 'status': status, 'creatorId': creatorId,
-        'created': created, 'photoCount': photoCount,
+        'created': created, 'photoCount': photoCount, 'photoPaths': photoPaths,
         'feedback': feedback?.toJson(), 'review': review?.toJson(),
       };
 
@@ -142,6 +146,7 @@ class Task {
         creatorId: m['creatorId'] ?? '',
         created: m['created'] ?? '',
         photoCount: m['photoCount'] ?? 0,
+        photoPaths: (m['photoPaths'] as List?)?.map((e) => e.toString()).toList() ?? const [],
         feedback: m['feedback'] != null ? TaskFeedback.fromJson(Map<String, dynamic>.from(m['feedback'])) : null,
         review: m['review'] != null ? Review.fromJson(Map<String, dynamic>.from(m['review'])) : null,
       );
@@ -167,6 +172,7 @@ class WorkOrder {
   final String ownerSign;     // 业主签字
   final String status;
   final int photoCount;
+  final List<String> photoPaths;  // 现场/完工照片（含水印）
   final String verifyTime;    // 验收时间
   final String verifyNote;    // 验收意见
 
@@ -177,13 +183,14 @@ class WorkOrder {
     this.finishTime = '', this.result = '', this.fee = '', this.feeUpper = '',
     this.satisfaction = '', this.ownerSign = '',
     this.status = woPending, this.photoCount = 0,
+    this.photoPaths = const [],
     this.verifyTime = '', this.verifyNote = '',
   });
 
   WorkOrder copyWith({
     String? acceptTime, String? arriveTime, String? finishTime, String? result,
     String? fee, String? feeUpper, String? satisfaction, String? ownerSign,
-    String? status, int? photoCount, String? verifyTime, String? verifyNote,
+    String? status, int? photoCount, List<String>? photoPaths, String? verifyTime, String? verifyNote,
   }) => WorkOrder(
         id: id, serial: serial, room: room, content: content,
         creatorId: creatorId, assigneeId: assigneeId, reportTime: reportTime,
@@ -197,6 +204,7 @@ class WorkOrder {
         ownerSign: ownerSign ?? this.ownerSign,
         status: status ?? this.status,
         photoCount: photoCount ?? this.photoCount,
+        photoPaths: photoPaths ?? this.photoPaths,
         verifyTime: verifyTime ?? this.verifyTime,
         verifyNote: verifyNote ?? this.verifyNote,
       );
@@ -207,7 +215,7 @@ class WorkOrder {
         'acceptTime': acceptTime, 'arriveTime': arriveTime, 'finishTime': finishTime,
         'result': result, 'fee': fee, 'feeUpper': feeUpper,
         'satisfaction': satisfaction, 'ownerSign': ownerSign,
-        'status': status, 'photoCount': photoCount,
+        'status': status, 'photoCount': photoCount, 'photoPaths': photoPaths,
         'verifyTime': verifyTime, 'verifyNote': verifyNote,
       };
 
@@ -220,6 +228,7 @@ class WorkOrder {
         fee: m['fee'] ?? '', feeUpper: m['feeUpper'] ?? '',
         satisfaction: m['satisfaction'] ?? '', ownerSign: m['ownerSign'] ?? '',
         status: m['status'] ?? woPending, photoCount: m['photoCount'] ?? 0,
+        photoPaths: (m['photoPaths'] as List?)?.map((e) => e.toString()).toList() ?? const [],
         verifyTime: m['verifyTime'] ?? '', verifyNote: m['verifyNote'] ?? '',
       );
 }

@@ -89,9 +89,9 @@ flutter build apk --release
 echo "===== [7/8] 交付 APK ====="
 APK="$PROJ/build/app/outputs/flutter-apk/app-release.apk"
 if [ -f "$APK" ]; then
-  cp "$APK" "/d/D盘/workbuddy工作文件/APP/悦和园双模块派单_v1.3.apk"
-  echo "✅ 编译成功！APK 已放到: D:\\D盘\\workbuddy工作文件\\APP\\悦和园双模块派单_v1.3.apk"
-  ls -lh "/d/D盘/workbuddy工作文件/APP/悦和园双模块派单_v1.3.apk"
+  cp "$APK" "/d/D盘/workbuddy工作文件/APP/悦和园双模块派单_v1.4.apk"
+  echo "✅ 编译成功！APK 已放到: D:\\D盘\\workbuddy工作文件\\APP\\悦和园双模块派单_v1.4.apk"
+  ls -lh "/d/D盘/workbuddy工作文件/APP/悦和园双模块派单_v1.4.apk"
 else
   echo "❌ 未找到 APK，编译可能失败，请检查上方日志"
   exit 1

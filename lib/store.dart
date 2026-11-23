@@ -140,7 +140,8 @@ class AppStore extends ChangeNotifier {
     tasks[i] = Task(id: t.id, title: t.title, foundDate: t.foundDate, foundTime: t.foundTime,
       building: t.building, unit: t.unit, detail: t.detail, dept: t.dept, assigneeId: t.assigneeId,
       deadline: t.deadline, reviewDate: t.reviewDate, remark: t.remark, status: stSubmitted,
-      creatorId: t.creatorId, created: t.created, photoCount: t.photoCount, feedback: fb);
+      creatorId: t.creatorId, created: t.created, photoCount: t.photoCount,
+      photoPaths: t.photoPaths, feedback: fb);
     _persist(); notifyListeners();
   }
 
@@ -154,7 +155,7 @@ class AppStore extends ChangeNotifier {
       deadline: t.deadline, reviewDate: t.reviewDate, remark: t.remark,
       status: result == '通过' ? stClosed : stRejected,
       creatorId: t.creatorId, created: t.created, photoCount: t.photoCount,
-      feedback: t.feedback, review: rv);
+      photoPaths: t.photoPaths, feedback: t.feedback, review: rv);
     _persist(); notifyListeners();
   }
 
@@ -223,12 +224,14 @@ class AppStore extends ChangeNotifier {
     _replaceOrder(o.copyWith(arriveTime: _now(), status: woArrived));
   }
 
-  void finishOrder(String id, {required String result, required String fee, required String feeUpper, required String satisfaction, required String ownerSign, int photoCount = 0}) {
+  void finishOrder(String id, {required String result, required String fee, required String feeUpper, required String satisfaction, required String ownerSign, int photoCount = 0, List<String> photoPaths = const []}) {
     final o = workOrders.firstWhere((x) => x.id == id, orElse: () => workOrders.first);
     _replaceOrder(o.copyWith(
       finishTime: _now(), result: result, fee: fee, feeUpper: feeUpper,
       satisfaction: satisfaction, ownerSign: ownerSign,
-      photoCount: photoCount > 0 ? photoCount : o.photoCount, status: woDone,
+      photoCount: photoCount > 0 ? photoCount : o.photoCount,
+      photoPaths: photoPaths.isNotEmpty ? photoPaths : o.photoPaths,
+      status: woDone,
     ));
   }
 

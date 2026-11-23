@@ -2,9 +2,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'dart:io';
 import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
+import '../photo_service.dart';
+import '../photo_picker_widget.dart';
 
 class InternalDetailPage extends StatefulWidget {
   final String orderId;
@@ -20,7 +23,23 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
   final _ownerSign = TextEditingController();
   final _verifyNote = TextEditingController();
   String _satisfaction = '满意';
-  int _photoCount = 0;
+  List<String> _photos = [];
+
+  void _previewPhoto(String path) {
+    showDialog(context: context, builder: (_) => Dialog(
+      backgroundColor: Colors.transparent,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Image.file(File(path), fit: BoxFit.contain),
+        const SizedBox(height: 12),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭', style: TextStyle(color: Colors.white))),
+      ]),
+    ));
+  }
+
+  Widget _photoRow(List<String> paths) => Wrap(spacing: 8, runSpacing: 8, children: paths.map((p) => GestureDetector(
+    onTap: () => _previewPhoto(p),
+    child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(p), width: 62, height: 62, fit: BoxFit.cover)),
+  )).toList());
 
   @override
   Widget build(BuildContext context) {
@@ -67,8 +86,13 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
           _kv('产生费用', o.fee.isEmpty ? '—' : '${o.fee} 元（${o.feeUpper.isEmpty ? "—" : o.feeUpper}）'),
           _kv('满意度', o.satisfaction.isEmpty ? '—' : o.satisfaction),
           _kv('业主签字', o.ownerSign.isEmpty ? '—' : o.ownerSign),
-          _kv('现场照片', '${o.photoCount} 张'),
         ]),
+        if (o.photoPaths.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('现场照片（带水印）', style: TextStyle(fontSize: 14, color: Colors.white70)),
+          const SizedBox(height: 8),
+          _card([_photoRow(o.photoPaths)]),
+        ],
         const SizedBox(height: 14),
         const Text('验收记录', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),
@@ -124,15 +148,24 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
             Expanded(child: DropdownButton<String>(value: _satisfaction, isExpanded: true, dropdownColor: const Color(0xFF1A1D24), items: kSatisfaction.map((s) => DropdownMenuItem(value: s, child: Text(s, style: const TextStyle(fontSize: 13)))).toList(), onChanged: (v) => setState(() => _satisfaction = v ?? '满意'))),
           ]),
           _input('业主签字', _ownerSign, '业主确认签字'),
-          Row(children: [
-            const SizedBox(width: 76, child: Text('完工照片', style: TextStyle(fontSize: 13, color: Colors.white70))),
-            GestureDetector(onTap: () => setState(() => _photoCount++), child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), decoration: BoxDecoration(border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(8)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.add_a_photo_outlined, size: 16), const SizedBox(width: 4), Text('添加 $_photoCount 张')]))),
-          ]),
+          const SizedBox(height: 8),
+          PhotoPickerWidget(
+            paths: _photos,
+            label: '完工照片',
+            metaBuilder: () => PhotoMeta(
+              project: '金海燕物业悦和园项目 · 完工',
+              location: o.room,
+              shooter: store.me.name,
+              note: '派工单 ${o.id}',
+            ),
+            onChanged: (v) => setState(() => _photos = v),
+          ),
         ]),
         const SizedBox(height: 10),
         FilledButton(onPressed: () {
           if (_result.text.trim().isEmpty) return _toast('请填写完成情况');
-          store.finishOrder(o.id, result: _result.text.trim(), fee: _fee.text.trim().isEmpty ? '0' : _fee.text.trim(), feeUpper: _feeUpper.text.trim(), satisfaction: _satisfaction, ownerSign: _ownerSign.text.trim(), photoCount: _photoCount);
+          store.finishOrder(o.id, result: _result.text.trim(), fee: _fee.text.trim().isEmpty ? '0' : _fee.text.trim(), feeUpper: _feeUpper.text.trim(), satisfaction: _satisfaction, ownerSign: _ownerSign.text.trim(), photoCount: _photos.length, photoPaths: _photos);
+          _photos = [];
           _toast('已完工，等待开单人验收');
         }, child: const Text('提交完工')),
       ]);

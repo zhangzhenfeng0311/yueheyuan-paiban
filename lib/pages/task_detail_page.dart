@@ -2,9 +2,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'dart:io';
 import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
+import '../photo_service.dart';
+import '../photo_picker_widget.dart';
 
 class TaskDetailPage extends StatefulWidget {
   final String taskId;
@@ -17,6 +20,25 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
   final _fbNote = TextEditingController();
   final _rvNote = TextEditingController();
   String _fbStatus = '已完成';
+  List<String> _fbPhotos = [];
+
+  /// 点开水印照片大图
+  void _previewPhoto(String path) {
+    showDialog(context: context, builder: (_) => Dialog(
+      backgroundColor: Colors.transparent,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Image.file(File(path), fit: BoxFit.contain),
+        const SizedBox(height: 12),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭', style: TextStyle(color: Colors.white))),
+      ]),
+    ));
+  }
+
+  /// 照片缩略图行（派单现场照 / 反馈照通用）
+  Widget _photoRow(List<String> paths) => Wrap(spacing: 8, runSpacing: 8, children: paths.map((p) => GestureDetector(
+    onTap: () => _previewPhoto(p),
+    child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(p), width: 62, height: 62, fit: BoxFit.cover)),
+  )).toList());
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +66,18 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
           _kv('复查日期', t.reviewDate.isEmpty ? '—' : t.reviewDate),
           _kv('整改要求', t.remark.isEmpty ? '—' : t.remark),
         ]),
+        if (t.photoPaths.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('派单现场照片（带水印）', style: TextStyle(fontSize: 14, color: Colors.white70)),
+          const SizedBox(height: 8),
+          _infoCard([_photoRow(t.photoPaths)]),
+        ],
+        if (t.feedback != null && t.feedback!.photoPaths.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('执行反馈照片（带水印）', style: TextStyle(fontSize: 14, color: Colors.white70)),
+          const SizedBox(height: 8),
+          _infoCard([_photoRow(t.feedback!.photoPaths)]),
+        ],
         const SizedBox(height: 16),
         const Text('流转记录', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),
@@ -73,11 +107,24 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
             DropdownButton<String>(value: _fbStatus, dropdownColor: const Color(0xFF1A1D24), items: ['已完成', '进行中', '未完成'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => setState(() => _fbStatus = v!)),
           ]),
           TextField(controller: _fbNote, maxLines: 2, decoration: const InputDecoration(hintText: '干了什么、还有什么问题')),
+          const SizedBox(height: 12),
+          PhotoPickerWidget(
+            paths: _fbPhotos,
+            label: '整改后照片',
+            metaBuilder: () => PhotoMeta(
+              project: '悦和园社区物业日常巡查派单系统 · 执行反馈',
+              location: '${t.building} ${t.unit}${t.detail.isNotEmpty ? ' · $t.detail' : ''}',
+              shooter: store.me.name,
+              note: '工单 ${t.id}',
+            ),
+            onChanged: (v) => setState(() => _fbPhotos = v),
+          ),
         ]),
         const SizedBox(height: 10),
         FilledButton(onPressed: () {
           if (_fbNote.text.trim().isEmpty) return _toast('请填写执行备注');
-          store.submitFeedback(t.id, TaskFeedback(status: _fbStatus, time: DateTime.now().toString().substring(0, 16), note: _fbNote.text.trim(), photoCount: t.photoCount));
+          store.submitFeedback(t.id, TaskFeedback(status: _fbStatus, time: DateTime.now().toString().substring(0, 16), note: _fbNote.text.trim(), photoCount: _fbPhotos.length, photoPaths: _fbPhotos));
+          _fbPhotos = [];
           _toast('执行反馈已提交，等待复查');
         }, child: const Text('提交执行反馈')),
       ]);

@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
+import '../photo_service.dart';
+import '../photo_picker_widget.dart';
 
 class TaskCreatePage extends StatefulWidget {
   const TaskCreatePage({super.key});
@@ -25,7 +27,7 @@ class _TaskCreatePageState extends State<TaskCreatePage> {
   String? _deadline;
   String? _reviewDate;
   String _rectify = '进行中';
-  int _photoCount = 0;
+  List<String> _photos = [];
 
   @override
   void initState() {
@@ -69,11 +71,12 @@ class _TaskCreatePageState extends State<TaskCreatePage> {
       remark: _remark.text.trim(), status: stActing,
       creatorId: store.currentUserId,
       created: '$_foundDate ${_p(now.hour)}:${_p(now.minute)}',
-      photoCount: _photoCount,
+      photoCount: _photos.length,
+      photoPaths: _photos,
     ));
     _toast('派单成功，执行人已收到');
     _title.clear(); _detail.clear(); _remark.clear();
-    setState(() { _building = _unit = _dept = _assignee = null; _photoCount = 0; });
+    setState(() { _building = _unit = _dept = _assignee = null; _photos = []; });
   }
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -98,10 +101,17 @@ class _TaskCreatePageState extends State<TaskCreatePage> {
           _input('问题描述 *', _title, '发现了什么问题', maxLines: 2),
         ]),
         _card([
-          _row('现场照片', GestureDetector(
-            onTap: () => setState(() => _photoCount++),
-            child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(8)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.add_a_photo_outlined, size: 16), const SizedBox(width: 4), Text('添加 $_photoCount 张')])),
-          )),
+          PhotoPickerWidget(
+            paths: _photos,
+            label: '现场照片',
+            metaBuilder: () => PhotoMeta(
+              project: '悦和园社区物业日常巡查派单系统',
+              location: '${_building ?? ''}${_unit ?? ''}${_detail.text.isNotEmpty ? ' ${_detail.text}' : ''}',
+              shooter: store.me.name,
+              note: _title.text.trim(),
+            ),
+            onChanged: (v) => setState(() => _photos = v),
+          ),
         ]),
         _card([
           _dropdown('接单部门 *', _dept, kDepts.map((d) => (d.code, d.label)).toList(), (v) => setState(() { _dept = v; _assignee = null; })),

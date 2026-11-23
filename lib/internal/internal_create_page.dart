@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
+import '../photo_service.dart';
+import '../photo_picker_widget.dart';
 
 class InternalCreatePage extends StatefulWidget {
   const InternalCreatePage({super.key});
@@ -19,7 +21,7 @@ class _InternalCreatePageState extends State<InternalCreatePage> {
   String _reportTime = '09:41';
   String? _dept;
   String? _assignee;
-  int _photoCount = 0;
+  List<String> _photos = [];
 
   @override
   void initState() {
@@ -57,12 +59,13 @@ class _InternalCreatePageState extends State<InternalCreatePage> {
       assigneeId: _assignee!,
       reportTime: '$_reportDate $_reportTime',
       status: woPending,
-      photoCount: _photoCount,
+      photoCount: _photos.length,
+      photoPaths: _photos,
     ));
     _toast('派工单已开出，等接单人接单');
     _room.clear();
     _content.clear();
-    setState(() { _dept = null; _assignee = null; _photoCount = 0; });
+    setState(() { _dept = null; _assignee = null; _photos = []; });
   }
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -83,10 +86,18 @@ class _InternalCreatePageState extends State<InternalCreatePage> {
         ]),
         _card([
           _input('报修内容 *', _content, '业主报修 / 发现问题，写清楚', maxLines: 3),
-          _row('现场照片', GestureDetector(
-            onTap: () => setState(() => _photoCount++),
-            child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(8)), child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.add_a_photo_outlined, size: 16), const SizedBox(width: 4), Text('添加 $_photoCount 张')])),
-          )),
+          const SizedBox(height: 8),
+          PhotoPickerWidget(
+            paths: _photos,
+            label: '现场照片',
+            metaBuilder: () => PhotoMeta(
+              project: '金海燕物业悦和园项目 · 派工单',
+              location: _room.text.trim(),
+              shooter: store.me.name,
+              note: _content.text.trim(),
+            ),
+            onChanged: (v) => setState(() => _photos = v),
+          ),
         ]),
         _card([
           _dropdown('接单部门 *', _dept, kDepts.map((d) => (d.code, d.label)).toList(), (v) => setState(() { _dept = v; _assignee = null; })),
