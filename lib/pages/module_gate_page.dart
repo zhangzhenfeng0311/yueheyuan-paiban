@@ -5,14 +5,40 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants.dart';
 import '../store.dart';
-import '../models.dart';
 import 'home_page.dart';
-import 'register_page.dart';
 import 'admin_page.dart';
+import 'profile_page.dart';
 import '../internal/internal_home_page.dart';
+import '../special/special_home_page.dart';
+import '../vehicle/vehicle_home_page.dart';
+import '../branch/branch_home_page.dart';
+import '../branch/specialops_list_page.dart';
+import '../branch/specialops_constants.dart';
+import '../branch/specialops_detail_page.dart';
+import '../gov/gov_list_page.dart';
+import '../pull_refresh.dart';
 
 class ModuleGatePage extends StatelessWidget {
   const ModuleGatePage({super.key});
+
+  /// 待审批红条：按「最近一条审批」的类型直达对应界面，不再一律进系统管理
+  void _openApproval(BuildContext context, AppStore store) {
+    final kind = store.pendingApprovalKind;
+    if (kind == 'specialop') {
+      final ops = store.specialOps.where((s) => s.status == soPending).toList();
+      // 优先定位红条上显示的那张单，找不到就取最新一张待审批单
+      final hit = ops.where((s) => s.permitNo == store.pendingApprovalTitle).toList();
+      final target = hit.isNotEmpty ? hit.first : (ops.isNotEmpty ? ops.last : null);
+      if (target != null) {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => SpecialOpDetailPage(id: target.id)));
+        return;
+      }
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const SpecialOpsListPage()));
+      return;
+    }
+    // 密码重置直达「密码重置」tab；新人注册或未知类型落「待审核」tab
+    Navigator.push(context, MaterialPageRoute(builder: (_) => AdminPage(initialTab: kind == 'reset' ? 2 : 0)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,9 +46,13 @@ class ModuleGatePage extends StatelessWidget {
     final me = store.me;
     final patrolCount = store.tasks.where((t) => t.status == stActing || t.status == stSubmitted).length;
     final internalCount = store.workOrders.where((o) => o.status == woPending || o.status == woDone).length;
+    final specialCount = store.specialTickets.where((s) => s.status == stActing || s.status == stSubmitted).length;
+    final hazardOpen = store.fireHazards.where((h) => h.isOpen).length;
+    final soPendingCount = store.specialOps.where((s) => s.status == soPending).length;
+    final govCount = store.govTickets.length;
 
     return Scaffold(
-      body: CustomScrollView(slivers: [
+      body: PullRefresh(message: '首页数据已刷新', child: CustomScrollView(slivers: [
         SliverToBoxAdapter(
           child: Container(
             width: double.infinity,
@@ -32,21 +62,148 @@ class ModuleGatePage extends StatelessWidget {
               borderRadius: BorderRadius.only(bottomLeft: Radius.circular(26), bottomRight: Radius.circular(26)),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('悦和园 · 物业派单工作台', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white)),
+              // 标题行右侧：版本号（用户指定位置，截图红框处）
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Expanded(child: Text('悦和园 · 物业派单工作台', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white))),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8)), child: Text(kAppVersion, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white))),
+              ]),
               const SizedBox(height: 6),
               const Text('请选择要使用的系统', style: TextStyle(fontSize: 12.5, color: Colors.white70)),
               const SizedBox(height: 18),
               Row(children: [
-                Container(width: 34, height: 34, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.person, color: Colors.white, size: 18)),
-                const SizedBox(width: 10),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${me.name} · ${deptLabel(me.dept)}', style: const TextStyle(fontSize: 13, color: Colors.white)),
-                  Text(me.isAdmin ? '系统管理员（最高权限）' : '执行人', style: const TextStyle(fontSize: 11, color: Colors.white60)),
-                ]),
+                // 点头像/姓名 → 个人中心（我涉及的工单 / 密码 / 部门 / 电话 / 提示音试听）
+                GestureDetector(
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfilePage())),
+                  child: Row(children: [
+                    Container(width: 34, height: 34, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.person, color: Colors.white, size: 18)),
+                    const SizedBox(width: 10),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${me.name} · ${deptLabel(me.dept)}', style: const TextStyle(fontSize: 13, color: Colors.white)),
+                      Text(me.isSuperAdmin ? '超级管理员（最高权限）' : (me.isAdmin ? '系统管理员' : '执行人'), style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                    ]),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.chevron_right, size: 16, color: Colors.white70),
+                  ]),
+                ),
+                const Spacer(),
+                // 退出登录：回到身份入口页，普通用户也能切换身份
+                GestureDetector(
+                  onTap: () {
+                    store.logout();
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已退出，可重新选择身份')));
+                  },
+                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6), decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(9)), child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.logout, size: 13, color: Colors.white), SizedBox(width: 4), Text('退出', style: TextStyle(fontSize: 11, color: Colors.white))])),
+                ),
               ]),
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfilePage())),
+                child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: Colors.white.withOpacity(0.14), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white30)), child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.person_outline, size: 13, color: Colors.white), SizedBox(width: 5), Text('个人中心：我的工单 / 改密码 / 改部门 / 试听提示音', style: TextStyle(fontSize: 10.5, color: Colors.white))])),
+              ),
             ]),
           ),
         ),
+        // 管理员待审核提醒：常驻红条（只要云端还有没处理的申请就一直显示，不依赖响铃）
+        if (store.isAdmin && store.pendingApprovalCount > 0)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: GestureDetector(
+                onTap: () => _openApproval(context, store),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0AA2C).withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: const Color(0xFFF0AA2C).withOpacity(0.6)),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const Icon(Icons.fact_check_outlined, size: 16, color: Color(0xFFF0AA2C)),
+                      const SizedBox(width: 7),
+                      Expanded(child: Text('待你审批 ${store.pendingApprovalCount} 项', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFFF4D9A4)))),
+                      const Icon(Icons.chevron_right, size: 16, color: Color(0xFFF0AA2C)),
+                    ]),
+                    const SizedBox(height: 5),
+                    Text([
+                      if (store.pendingRegCount > 0) '新人注册 ${store.pendingRegCount}',
+                      if (store.pendingResetCount > 0) '密码重置 ${store.pendingResetCount}',
+                      if (store.pendingOpApprovalCount > 0) '特种作业 ${store.pendingOpApprovalCount}',
+                    ].join(' · '), style: const TextStyle(fontSize: 11, color: Color(0xFFF4D9A4))),
+                    if (store.pendingApprovalTitle.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text('最近：${store.pendingApprovalTitle}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, color: Colors.white54)),
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        // 新派单提醒：轮询发现派给自己的单后响铃，这里显示内联红条（不是弹窗）
+        if (store.newOrderBadge > 0)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD4302B).withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: const Color(0xFFD4302B).withOpacity(0.55)),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Icon(Icons.notifications_active, size: 16, color: Color(0xFFFF8A80)),
+                    const SizedBox(width: 7),
+                    Expanded(child: Text('你有 ${store.newOrderBadge} 条新提醒', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFFFFCDD2)))),
+                  ]),
+                  const SizedBox(height: 5),
+                  Text([
+                    if (store.newOrderTaskCount > 0) '新巡视单 ${store.newOrderTaskCount}',
+                    if (store.newOrderOrderCount > 0) '新内部单 ${store.newOrderOrderCount}',
+                    if (store.newVerifyCount > 0) '待你验收/复查 ${store.newVerifyCount}',
+                    if (store.newReturnedCount > 0) '被退回/打回 ${store.newReturnedCount}',
+                  ].join(' · '), style: const TextStyle(fontSize: 11, color: Color(0xFFFFCDD2))),
+                  if (store.newOrderTitle.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text('最近：${store.newOrderTitle}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    if (store.newOrderTaskCount > 0 && me.canUse(modPatrol))
+                      Expanded(child: OutlinedButton.icon(
+                        onPressed: () {
+                          store.clearNewOrderTask();
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const HomePage()));
+                        },
+                        icon: const Icon(Icons.fact_check_outlined, size: 14),
+                        label: Text('看巡视单 ${store.newOrderTaskCount}'),
+                        style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFFFCDD2), side: const BorderSide(color: Color(0xFFD4302B)), padding: const EdgeInsets.symmetric(vertical: 6), textStyle: const TextStyle(fontSize: 11)),
+                      )),
+                    if (store.newOrderTaskCount > 0 && store.newInternalBadge > 0) const SizedBox(width: 8),
+                    if (store.newInternalBadge > 0 && me.canUse(modInternal))
+                      Expanded(child: OutlinedButton.icon(
+                        onPressed: () {
+                          store.clearNewOrderOrder();
+                          Navigator.push(context, MaterialPageRoute(builder: (_) => const InternalHomePage()));
+                        },
+                        icon: const Icon(Icons.build_outlined, size: 14),
+                        label: Text('看内部单 ${store.newInternalBadge}'),
+                        style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFFFCDD2), side: const BorderSide(color: Color(0xFFD4302B)), padding: const EdgeInsets.symmetric(vertical: 6), textStyle: const TextStyle(fontSize: 11)),
+                      )),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: store.clearNewOrderBadge,
+                      icon: const Icon(Icons.check_circle_outline, size: 18, color: Colors.white54),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      tooltip: '全部标为已读',
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+          ),
         const SliverToBoxAdapter(child: SizedBox(height: 20)),
         SliverToBoxAdapter(
           child: Padding(
@@ -69,36 +226,62 @@ class ModuleGatePage extends StatelessWidget {
                 count: internalCount, countLabel: '待办',
                 color: const Color(0xFF3D8BF2),
               ),
-            ]),
-          ),
-        ),
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(children: [
-              if (store.isAdmin) ...[
-                FilledButton.icon(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPage())),
-                  icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
-                  label: const Text('系统管理（新人审核 / 删人 / 授权 / 删单）'),
-                  style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 46), backgroundColor: const Color(0xFFD4302B)),
-                ),
-                const SizedBox(height: 10),
-              ],
-              OutlinedButton.icon(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())),
-                icon: const Icon(Icons.manage_accounts_outlined, size: 18),
-                label: const Text('账号与权限管理（注册 / 切换身份）'),
-                style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 46), side: BorderSide(color: Colors.white24), foregroundColor: Colors.white),
+              const SizedBox(height: 14),
+              _moduleCard(
+                context, store, modSpecial,
+                icon: Icons.assignment_outlined,
+                title: '专项治理台账',
+                desc: '违停 / 非机动车 / 堆物 / 群租 / 违建 · 登记 → 处置 → 复查闭环',
+                count: specialCount, countLabel: '待办',
+                color: const Color(0xFF1FB573),
               ),
+              const SizedBox(height: 14),
+              _moduleCard(
+                context, store, modVehicle,
+                icon: Icons.directions_car_outlined,
+                title: '车辆管理',
+                desc: '机动车 / 非机动车两个独立台账 · 各自查询、导入、导出 Excel',
+                count: store.vehicles.length + store.nonmotorVehicles.length, countLabel: '在册车',
+                color: const Color(0xFF3D8BF2),
+              ),
+              const SizedBox(height: 14),
+              _moduleCard(
+                context, store, modBranch,
+                icon: Icons.local_fire_department_outlined,
+                title: '分公司管理',
+                desc: '6 项目消防履职打卡 · 隐患派单 → 整改 → 复核签字闭环',
+                count: hazardOpen, countLabel: '未闭环隐患',
+                color: const Color(0xFFE85C5C),
+              ),
+              const SizedBox(height: 14),
+              _moduleCard(
+                context, store, modSpecialOps,
+                icon: Icons.engineering_outlined,
+                title: '特种作业审批',
+                desc: '各项目申报 → 管理员核验资料批复 → 施工 → 完工验收（未批不得施工）',
+                count: soPendingCount, countLabel: '待批复',
+                color: const Color(0xFF8E44AD),
+              ),
+              // 综合治理台账：仅超管可见（其他账号 canUse 为 false 自动显示"无权限"）
+              if (me.isSuperAdmin) ...[
+                const SizedBox(height: 14),
+                _moduleCard(
+                  context, store, modGov,
+                  icon: Icons.category_outlined,
+                  title: '综合治理台账',
+                  desc: '画布+工单台账 7 类治理工单向单镜像 · 一键导入 / 全字段 + 照片留痕',
+                  count: govCount, countLabel: '在册治理单',
+                  color: const Color(0xFFC0392B),
+                ),
+              ],
             ]),
           ),
         ),
+        // 两个管理入口已移入「个人中心 → 管理员专区」，仅管理员可见；此处不再单独显示
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        const SliverToBoxAdapter(child: Center(child: Text('多人协同版 · 数据云端同步', style: TextStyle(fontSize: 11, color: Colors.white38)))),
         const SliverToBoxAdapter(child: SizedBox(height: 30)),
-        const SliverToBoxAdapter(child: Center(child: Text('试用版 · 数据仅存本机', style: TextStyle(fontSize: 11, color: Colors.white38)))),
-        const SliverToBoxAdapter(child: SizedBox(height: 30)),
-      ]),
+      ])),
     );
   }
 
@@ -106,8 +289,11 @@ class ModuleGatePage extends StatelessWidget {
     required IconData icon, required String title, required String desc,
     required int count, required String countLabel, required Color color,
   }) {
+    // 六个模块逐个独立授权；管理员默认全通（canUse 内部处理）
     final allowed = store.me.canUse(mod);
-    return GestureDetector(
+    return _ModuleCard(
+      allowed: allowed, approved: store.me.approved,
+      icon: icon, title: title, desc: desc, count: count, countLabel: countLabel, color: color,
       onTap: () {
         if (!store.me.approved) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('账号尚未通过系统管理员审核，暂时不能使用')));
@@ -117,107 +303,128 @@ class ModuleGatePage extends StatelessWidget {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('当前账号没有该系统的使用权限，请联系系统管理员开通')));
           return;
         }
-        Navigator.push(context, MaterialPageRoute(builder: (_) => mod == modInternal ? const InternalHomePage() : const HomePage()));
+        // 延迟 200ms 再跳页，让按下高亮动画播完（否则瞬间跳页看不到反馈）
+        Future.delayed(const Duration(milliseconds: 200), () {
+          if (!context.mounted) return;
+          Navigator.push(context, MaterialPageRoute(builder: (_) {
+            if (mod == modInternal) return const InternalHomePage();
+            if (mod == modSpecial) return const SpecialHomePage();
+            if (mod == modVehicle) return const VehicleHomePage();
+            if (mod == modBranch) return const BranchHomePage();
+            if (mod == modSpecialOps) return const SpecialOpsListPage();
+            if (mod == modGov) return const GovListPage();
+            return const HomePage();
+          }));
+        });
       },
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: allowed ? const Color(0xFF1A1D24) : const Color(0xFF14161B),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: allowed ? color.withOpacity(0.55) : Colors.white10),
+    );
+  }
+}
+
+/// 模块卡片：低调高级的按压反馈（按下微缩 + 边框提亮 + 柔和光晕 + 图标轻放大 + 箭头位移）
+class _ModuleCard extends StatefulWidget {
+  final bool allowed;
+  final bool approved;
+  final IconData icon;
+  final String title;
+  final String desc;
+  final int count;
+  final String countLabel;
+  final Color color;
+  final VoidCallback onTap;
+  const _ModuleCard({
+    super.key,
+    required this.allowed, required this.approved,
+    required this.icon, required this.title, required this.desc,
+    required this.count, required this.countLabel, required this.color,
+    required this.onTap,
+  });
+
+  @override
+  State<_ModuleCard> createState() => _ModuleCardState();
+}
+
+class _ModuleCardState extends State<_ModuleCard> {
+  bool _pressed = false;
+  bool _flash = false; // 点击后保持高亮一小段，确保人眼能看到反馈
+  bool get _active => _pressed || _flash;
+
+  void _onTapUp(_) {
+    setState(() { _pressed = false; _flash = true; });
+    Future.delayed(const Duration(milliseconds: 280), () {
+      if (mounted) setState(() => _flash = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final allowed = widget.allowed;
+    final c = widget.color;
+    final on = allowed && _active;
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: _onTapUp,
+      onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _active ? 0.972 : 1.0,
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            // 按下时整卡泛起主题色微光（明显但不高调）
+            color: on ? c.withOpacity(0.13) : (allowed ? const Color(0xFF1A1D24) : const Color(0xFF14161B)),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: allowed ? c.withOpacity(on ? 1.0 : 0.55) : Colors.white10,
+              width: on ? 1.8 : 1.0,
+            ),
+            boxShadow: on
+              ? [BoxShadow(color: c.withOpacity(0.34), blurRadius: 26, spreadRadius: 2)]
+              : [],
+          ),
+          child: Row(children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              width: _active ? 54 : 48,
+              height: _active ? 54 : 48,
+              decoration: BoxDecoration(
+                color: (allowed ? c : Colors.grey).withOpacity(_active ? 0.34 : 0.18),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(widget.icon, color: allowed ? c : Colors.white30, size: _active ? 29 : 25),
+            ),
+            const SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(child: Text(widget.title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: allowed ? Colors.white : Colors.white38))),
+                if (!allowed) const SizedBox(width: 6),
+                if (!allowed) Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)), child: Text(widget.approved ? '无权限' : '待审核', style: const TextStyle(fontSize: 10, color: Colors.white38))),
+              ]),
+              const SizedBox(height: 6),
+              Text(widget.desc, style: const TextStyle(fontSize: 11, color: Colors.white54, height: 1.4)),
+              const SizedBox(height: 8),
+              Row(children: [
+                Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2), decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)), child: Text('${widget.countLabel} ${widget.count}', style: TextStyle(fontSize: 10.5, color: allowed ? c : Colors.white38))),
+                const Spacer(),
+                AnimatedSlide(
+                  offset: on ? const Offset(0.10, 0) : Offset.zero,
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  child: Text(allowed ? '进入 →' : '不可进入', style: TextStyle(fontSize: 11, fontWeight: on ? FontWeight.w700 : FontWeight.normal, color: allowed ? c : Colors.white30)),
+                ),
+              ]),
+            ])),
+          ]),
         ),
-        child: Row(children: [
-          Container(width: 48, height: 48, decoration: BoxDecoration(color: (allowed ? color : Colors.grey).withOpacity(0.18), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: allowed ? color : Colors.white30, size: 25)),
-          const SizedBox(width: 14),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Flexible(child: Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: allowed ? Colors.white : Colors.white38))),
-              if (!allowed) const SizedBox(width: 6),
-              if (!allowed) Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)), child: Text(store.me.approved ? '无权限' : '待审核', style: const TextStyle(fontSize: 10, color: Colors.white38))),
-            ]),
-            const SizedBox(height: 6),
-            Text(desc, style: const TextStyle(fontSize: 11, color: Colors.white54, height: 1.4)),
-            const SizedBox(height: 8),
-            Row(children: [
-              Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2), decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(6)), child: Text('$countLabel $count', style: TextStyle(fontSize: 10.5, color: allowed ? color : Colors.white38))),
-              const Spacer(),
-              Text(allowed ? '进入 →' : '不可进入', style: TextStyle(fontSize: 11, color: allowed ? color : Colors.white30)),
-            ]),
-          ])),
-        ]),
       ),
     );
   }
 }
 
-/// 账号与权限管理：复用"我的"页，但顶层带返回按钮回到模块选择
-class AccountEntryPage extends StatelessWidget {
-  const AccountEntryPage({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('账号与权限管理'), leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.pop(context))),
-      body: const AccountBody(),
-    );
-  }
-}
-
-/// 抽出来的账号管理内容（与"我的"页共用），供模块选择页和模块内"我的"调用
-class AccountBody extends StatelessWidget {
-  const AccountBody({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final store = context.watch<AppStore>();
-    final me = store.me;
-    return ListView(padding: const EdgeInsets.all(14), children: [
-      Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF3D8BF2).withOpacity(0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF3D8BF2).withOpacity(0.3))), child: Text(me.isAdmin ? '系统管理员可给每位人员设置两个系统的入口权限；新人注册后须在「系统管理」里审核通过才能使用。' : '你当前可使用的系统由系统管理员设置。下方为演示用身份切换。', style: const TextStyle(fontSize: 12, color: Color(0xFFA9CCFF)))),
-      const SizedBox(height: 14),
-      const Text('人员与权限', style: TextStyle(fontSize: 14, color: Colors.white70)),
-      const SizedBox(height: 8),
-      ...store.users.map((u) => _userTile(context, store, u, me)),
-      const SizedBox(height: 10),
-      FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _RegisterWithPermPage())), child: const Text('＋ 新人注册（提交后需管理员审核）')),
-      const SizedBox(height: 24),
-    ]);
-  }
-
-  Widget _userTile(BuildContext context, AppStore store, AppUser u, AppUser me) {
-    final on = u.id == me.id;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(color: const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(14), border: Border.all(color: on ? const Color(0xFFFFB3AE).withOpacity(0.6) : Colors.white12)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ListTile(
-          dense: true, contentPadding: EdgeInsets.zero,
-          leading: Icon(Icons.person_outline, size: 18, color: on ? const Color(0xFFFFB3AE) : Colors.white38),
-          title: Row(children: [
-            Text(u.name, style: TextStyle(fontSize: 13, color: on ? const Color(0xFFFFB3AE) : Colors.white)),
-            if (on) const Text(' 当前', style: TextStyle(fontSize: 10, color: Color(0xFFFFB3AE))),
-          ]),
-          subtitle: Text('${deptLabel(u.dept)}${u.phone.isNotEmpty ? ' · ${u.phone}' : ''}${u.approved ? '' : ' · 待审核'}', style: const TextStyle(fontSize: 11, color: Colors.white38)),
-          trailing: on ? null : (u.approved ? TextButton(onPressed: () { store.switchUser(u.id); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已切换为 ${u.name}'))); }, child: const Text('切换')) : const Text('待审核', style: TextStyle(fontSize: 11, color: Color(0xFFF0AA2C)))),
-        ),
-        Row(children: [
-          _permChip('巡视派单', u.permPatrol, store.me.isAdmin ? () => store.setPermissions(u.id, permPatrol: !u.permPatrol, permInternal: u.permInternal) : null),
-          const SizedBox(width: 8),
-          _permChip('内部派单', u.permInternal, store.me.isAdmin ? () => store.setPermissions(u.id, permPatrol: u.permPatrol, permInternal: !u.permInternal) : null),
-        ]),
-      ]),
-    );
-  }
-
-  Widget _permChip(String label, bool on, VoidCallback? onTap) => GestureDetector(
-        onTap: onTap,
-        child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: on ? const Color(0xFF1FB573).withOpacity(0.16) : Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(8), border: Border.all(color: on ? const Color(0xFF1FB573) : Colors.white12)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(on ? Icons.check_circle : Icons.radio_button_unchecked, size: 12, color: on ? const Color(0xFF6EE0AC) : Colors.white38), const SizedBox(width: 4), Text('$label ${on ? "✓" : "✗"}', style: TextStyle(fontSize: 10.5, color: on ? const Color(0xFF6EE0AC) : Colors.white38))])),
-      );
-}
-
-/// 注册页封装：带返回按钮，提交后回退
-class _RegisterWithPermPage extends StatelessWidget {
-  const _RegisterWithPermPage();
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(appBar: AppBar(title: const Text('新人注册')), body: const RegisterPageBody());
-  }
-}
+/// 账号与权限管理已并入「系统管理」（AdminPage 四 tab：新人审核 / 人员授权删人 / 密码重置 / 删单）
+/// 注册入口在登录页；原“点名字切换身份”与“必须用户名+密码登录”冲突，已移除。

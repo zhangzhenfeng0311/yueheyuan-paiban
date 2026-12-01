@@ -7,11 +7,11 @@ import 'package:provider/provider.dart';
 import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
-import '../pages/module_gate_page.dart';
-import '../pages/admin_page.dart';
+import '../pages/profile_page.dart';
 import 'internal_list_page.dart';
 import 'internal_create_page.dart';
 import 'internal_detail_page.dart';
+import '../pull_refresh.dart';
 
 class InternalHomePage extends StatefulWidget {
   const InternalHomePage({super.key});
@@ -80,7 +80,7 @@ class _InternalHomeBody extends StatelessWidget {
     final recent = [...all]..sort((a, b) => b.reportTime.compareTo(a.reportTime));
 
     return SafeArea(
-      child: CustomScrollView(slivers: [
+      child: PullRefresh(message: '工作台数据已刷新', child: CustomScrollView(slivers: [
         SliverToBoxAdapter(
           child: Container(
             width: double.infinity,
@@ -131,7 +131,7 @@ class _InternalHomeBody extends StatelessWidget {
                 ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
-      ]),
+      ])),
     );
   }
 
@@ -222,20 +222,20 @@ class _InternalMine extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(me.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             const SizedBox(height: 3),
-            Text('${deptLabel(me.dept)} · ${me.isAdmin ? '系统管理员（最高权限）' : '执行人'}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+            Text('${deptLabel(me.dept)} · ${me.isSuperAdmin ? '超级管理员' : (me.isAdmin ? '系统管理员' : '执行人')}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
           ]),
         ])),
         const SizedBox(height: 16),
-        Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF3D8BF2).withOpacity(0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF3D8BF2).withOpacity(0.3))), child: const Text('内部派单流程：客服开单 → 接单人接单 → 到现场 → 填完成情况和费用 → 开单人验收闭环。纸质单上的字段全部保留。', style: TextStyle(fontSize: 12, color: Color(0xFFA9CCFF)))),
+        FilledButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfilePage())),
+          icon: const Icon(Icons.person_outline, size: 18),
+          label: const Text('个人中心（我的工单 / 改密码 / 改部门 / 试听提示音）'),
+          style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 46), backgroundColor: const Color(0xFFD4302B)),
+        ),
         const SizedBox(height: 16),
-        const Text('账号与权限', style: TextStyle(fontSize: 14, color: Colors.white70)),
+        Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF3D8BF2).withOpacity(0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF3D8BF2).withOpacity(0.3))), child: const Text('内部派单流程：客服开单 → 接单人接单 → 到现场 → 填完成情况和费用 → 开单人验收闭环。纸质单上的字段全部保留。', style: TextStyle(fontSize: 12, color: Color(0xFFA9CCFF)))),
+        // 系统管理已统一收拢到「个人中心 → 管理员专区」，仅管理员可见
         const SizedBox(height: 8),
-        if (store.isAdmin) ...[
-          FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPage())), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD4302B)), child: const Text('系统管理（审核 / 删人 / 授权 / 删单）')),
-          const SizedBox(height: 10),
-        ],
-        FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())), style: FilledButton.styleFrom(backgroundColor: const Color(0xFF3D8BF2)), child: const Text('注册 / 切换身份')),
-        const SizedBox(height: 10),
         OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.apps_outlined, size: 18), label: const Text('返回模块选择（切换系统）'), style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 44), side: BorderSide(color: Colors.white24), foregroundColor: Colors.white)),
         const SizedBox(height: 16),
         Container(padding: const EdgeInsets.all(6), decoration: BoxDecoration(color: const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)), child: Column(children: [

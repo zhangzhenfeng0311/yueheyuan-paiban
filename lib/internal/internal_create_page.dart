@@ -7,6 +7,7 @@ import '../store.dart';
 import '../models.dart';
 import '../photo_service.dart';
 import '../photo_picker_widget.dart';
+import '../datepickers.dart';
 
 class InternalCreatePage extends StatefulWidget {
   const InternalCreatePage({super.key});
@@ -34,12 +35,12 @@ class _InternalCreatePageState extends State<InternalCreatePage> {
   String _p(int n) => n.toString().padLeft(2, '0');
 
   void _pickDate() async {
-    final d = await showDatePicker(context: context, initialDate: DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime(2030));
+    final d = await cnPickDate(context, initialDate: DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime(2030));
     if (d != null) setState(() => _reportDate = '${d.year}-${_p(d.month)}-${_p(d.day)}');
   }
 
   void _pickTime() async {
-    final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+    final t = await cnPickTime(context, initialTime: TimeOfDay.now());
     if (t != null) setState(() => _reportTime = '${_p(t.hour)}:${_p(t.minute)}');
   }
 
@@ -49,9 +50,10 @@ class _InternalCreatePageState extends State<InternalCreatePage> {
     if (_dept == null) return _toast('请选择接单部门');
     if (_assignee == null) return _toast('请选择接单人');
     final store = context.read<AppStore>();
-    final seq = store.workOrders.length + 1;
+    final id = store.nextOrderId();
+    final seq = int.tryParse(id.split('-').last) ?? 1;
     store.addWorkOrder(WorkOrder(
-      id: 'JHY-DBF-YHY-25-${seq.toString().padLeft(4, '0')}',
+      id: id,
       serial: 'No.${(650 + seq).toString().padLeft(7, '0')}',
       room: _room.text.trim(),
       content: _content.text.trim(),
@@ -60,7 +62,8 @@ class _InternalCreatePageState extends State<InternalCreatePage> {
       reportTime: '$_reportDate $_reportTime',
       status: woPending,
       photoCount: _photos.length,
-      photoPaths: _photos,
+      photoPaths: const [],          // 完工照由接单人提交时写入
+      reportPhotoPaths: _photos,     // 下单时报修现场照（前后对比用）
     ));
     _toast('派工单已开出，等接单人接单');
     _room.clear();
@@ -90,6 +93,7 @@ class _InternalCreatePageState extends State<InternalCreatePage> {
           PhotoPickerWidget(
             paths: _photos,
             label: '现场照片',
+            kind: 'orders',
             metaBuilder: () => PhotoMeta(
               project: '金海燕物业悦和园项目 · 派工单',
               location: _room.text.trim(),

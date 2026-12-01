@@ -9,6 +9,17 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <!-- 相册：Android 9 及以下写图（导出台账用） -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+    <!-- 新派单提醒：短震动（提示音用系统通知铃声，无需音频文件） -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- 网络状态：云端同步可用性判断 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- 桌面图标角标：新消息时通过通知数量显示小红点/数字 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- 员工工作轨迹：前台定时采集 GPS 坐标 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- 百度地图定位辅助 -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <application
         android:label="悦和园巡查派单"
         android:name="${applicationName}"

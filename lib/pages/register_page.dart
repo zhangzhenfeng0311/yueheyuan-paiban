@@ -25,8 +25,7 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
   final _phone = TextEditingController();
   String? _org;   // community / property
   String? _dept;  // kefu / gongcheng / zhiwei
-  bool _permPatrol = true;
-  bool _permInternal = true;
+  final Map<String, bool> _perms = {for (final m in kPermModules) m.code: false};
 
   void _submit() {
     if (_name.text.trim().isEmpty) return _toast('请填写用户名');
@@ -34,12 +33,13 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
     if (_phone.text.trim().isEmpty) return _toast('请填写联系电话');
     if (_org == null) return _toast('请选择所属单位');
     if (_org == 'property' && _dept == null) return _toast('请选择物业部门');
-    if (!_permPatrol && !_permInternal) return _toast('至少要开通一个系统的使用权限');
+    if (!_perms.values.any((v) => v)) return _toast('至少要勾选一个可使用模块');
     final store = context.read<AppStore>();
     final ok = store.register(
       name: _name.text, password: _pwd.text, phone: _phone.text,
       org: _org!, dept: _dept,
-      permPatrol: _permPatrol, permInternal: _permInternal,
+      permPatrol: _perms[modPatrol] ?? false, permInternal: _perms[modInternal] ?? false,
+      perms: Map<String, bool>.from(_perms),
     );
     if (!ok) return _toast('用户名已存在');
     _toast('注册成功，待系统管理员审核：${_name.text.trim()}');
@@ -68,11 +68,14 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
         Row(children: kDepts.map((dp) => Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(dp.label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12))), selected: _dept == dp.code, onSelected: (_) => setState(() => _dept = dp.code), selectedColor: const Color(0xFFD4302B).withOpacity(0.3))))).toList()),
       ],
       const SizedBox(height: 20),
-      const Text('可使用系统（至少选一个）*', style: TextStyle(fontSize: 13, color: Colors.white70)),
+      const Text('申请使用模块（至少选一个，管理员审核后可调整）*', style: TextStyle(fontSize: 13, color: Colors.white70)),
+      const SizedBox(height: 4),
+      const Text('这里只是申请，最终以管理员审核授权为准', style: TextStyle(fontSize: 11, color: Colors.white38)),
       const SizedBox(height: 8),
-      _permTile(modPatrol, '社区物业日常巡视派单系统', _permPatrol, (v) => setState(() => _permPatrol = v ?? true), const Color(0xFFD4302B)),
-      const SizedBox(height: 8),
-      _permTile(modInternal, '物业内部派单系统', _permInternal, (v) => setState(() => _permInternal = v ?? true), const Color(0xFF3D8BF2)),
+      ...kPermModules.map((m) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _permTile(m.code, m.title, _perms[m.code] ?? false, (v) => setState(() => _perms[m.code] = v ?? false), Color(m.color), sub: m.desc),
+          )),
       const SizedBox(height: 24),
       FilledButton(onPressed: _submit, child: const Text('完成注册')),
       const SizedBox(height: 10),
@@ -81,13 +84,13 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
     ]);
   }
 
-  Widget _permTile(String mod, String label, bool value, Function(bool?) onChanged, Color color) => Container(
+  Widget _permTile(String mod, String label, bool value, Function(bool?) onChanged, Color color, {String sub = ''}) => Container(
         decoration: BoxDecoration(color: value ? color.withOpacity(0.08) : const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(12), border: Border.all(color: value ? color.withOpacity(0.6) : Colors.white12)),
         child: CheckboxListTile(
           dense: true, value: value, onChanged: onChanged,
           activeColor: color, checkColor: Colors.white,
           title: Text(label, style: TextStyle(fontSize: 12.5, color: value ? Colors.white : Colors.white60)),
-          subtitle: Text(mod == modPatrol ? '巡视问题派单、执行、复查' : '客服开单、工程/秩维接单验收', style: const TextStyle(fontSize: 10.5, color: Colors.white38)),
+          subtitle: Text(sub, style: const TextStyle(fontSize: 10.5, color: Colors.white38)),
         ),
       );
 

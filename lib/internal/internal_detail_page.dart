@@ -2,12 +2,14 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'dart:io';
 import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
 import '../photo_service.dart';
 import '../photo_picker_widget.dart';
+import '../photo_image.dart';
+import '../pull_refresh.dart';
+import '../export_excel.dart';
 
 class InternalDetailPage extends StatefulWidget {
   final String orderId;
@@ -25,20 +27,9 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
   String _satisfaction = '满意';
   List<String> _photos = [];
 
-  void _previewPhoto(String path) {
-    showDialog(context: context, builder: (_) => Dialog(
-      backgroundColor: Colors.transparent,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Image.file(File(path), fit: BoxFit.contain),
-        const SizedBox(height: 12),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭', style: TextStyle(color: Colors.white))),
-      ]),
-    ));
-  }
-
   Widget _photoRow(List<String> paths) => Wrap(spacing: 8, runSpacing: 8, children: paths.map((p) => GestureDetector(
-    onTap: () => _previewPhoto(p),
-    child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(p), width: 62, height: 62, fit: BoxFit.cover)),
+    onTap: () => previewPhoto(context, p),
+    child: ClipRRect(borderRadius: BorderRadius.circular(8), child: PhotoImage(p, width: 62, height: 62)),
   )).toList());
 
   @override
@@ -54,9 +45,13 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('派工单详情'), actions: [
+        IconButton(tooltip: '导出本单 Excel（含照片）', icon: const Icon(Icons.file_download_outlined), onPressed: () async {
+          await exportWorkOrdersExcelWithPhotos([o], userName: (id) => store.userName(id));
+          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('本单已导出（含报修前后照片）')));
+        }),
         Container(margin: const EdgeInsets.only(right: 12), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: Color(st.color).withOpacity(0.2), borderRadius: BorderRadius.circular(8)), child: Text(st.label, style: TextStyle(fontSize: 11, color: Color(st.color)))),
       ]),
-      body: ListView(padding: const EdgeInsets.all(14), children: [
+      body: PullRefresh(message: '工单详情已刷新', child: ListView(padding: const EdgeInsets.all(14), children: [
         Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF1B4E86), Color(0xFF3D8BF2)]), borderRadius: BorderRadius.circular(16)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('北京金海燕物业管理有限公司东坝分公司悦和园项目 · 派工单', style: TextStyle(fontSize: 11, color: Colors.white70)),
           const SizedBox(height: 8),
@@ -75,6 +70,12 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
         _card([
           _kvLong('报修内容', o.content),
         ]),
+        if (o.reportPhotoPaths.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('下单报修照片（处理前）', style: TextStyle(fontSize: 14, color: Colors.white70)),
+          const SizedBox(height: 8),
+          _card([_photoRow(o.reportPhotoPaths)]),
+        ],
         const SizedBox(height: 14),
         const Text('现场处理记录', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),
@@ -89,7 +90,7 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
         ]),
         if (o.photoPaths.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text('现场照片（带水印）', style: TextStyle(fontSize: 14, color: Colors.white70)),
+          const Text('完工现场照片（处理后·带水印）', style: TextStyle(fontSize: 14, color: Colors.white70)),
           const SizedBox(height: 8),
           _card([_photoRow(o.photoPaths)]),
         ],
@@ -113,7 +114,7 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
         const SizedBox(height: 16),
         _action(context, store, o, isAssignee, canVerify),
         const SizedBox(height: 24),
-      ]),
+      ])),
     );
   }
 
@@ -152,6 +153,7 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
           PhotoPickerWidget(
             paths: _photos,
             label: '完工照片',
+            kind: 'feedback',
             metaBuilder: () => PhotoMeta(
               project: '金海燕物业悦和园项目 · 完工',
               location: o.room,
@@ -176,15 +178,15 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
         const SizedBox(height: 8),
         _card([_input('验收意见', _verifyNote, '如：已现场复核，业主确认', maxLines: 2)]),
         const SizedBox(height: 10),
-        FilledButton(onPressed: () { store.verifyOrder(o.id, pass: true, note: _verifyNote.text.trim().isEmpty ? '验收通过' : _verifyNote.text.trim()); _toast('已验收，派工单闭环'); }, style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1FB573)), child: const Text('✓ 验收通过 · 闭环')),
+        FilledButton(onPressed: () { store.verifyOrder(o.id, pass: true, note: _verifyNote.text.trim().isEmpty ? '验收通过' : _verifyNote.text.trim()).then((ok) { if (ok) _toast('已验收，派工单闭环'); else _toast('云端未响应，验收未生效请重试'); }); }, style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1FB573)), child: const Text('✓ 验收通过 · 闭环')),
         const SizedBox(height: 8),
-        OutlinedButton(onPressed: () { store.verifyOrder(o.id, pass: false, note: _verifyNote.text.trim().isEmpty ? '验收未通过，需重新处理' : _verifyNote.text.trim()); _toast('已打回，等待重新处理'); }, style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFFF8A80), side: const BorderSide(color: Color(0xFFFF8A80))), child: const Text('↩ 验收不通过 · 打回')),
+        OutlinedButton(onPressed: () { store.verifyOrder(o.id, pass: false, note: _verifyNote.text.trim().isEmpty ? '验收未通过，需重新处理' : _verifyNote.text.trim()).then((ok) { if (ok) _toast('已打回，等待重新处理'); else _toast('云端未响应，请重试'); }); }, style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFFF8A80), side: const BorderSide(color: Color(0xFFFF8A80))), child: const Text('↩ 验收不通过 · 打回')),
       ]);
     }
     if (o.status == woClosed) {
       return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF1FB573).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: const Text('✅ 本单已验收闭环，全程留痕。', style: TextStyle(color: Color(0xFF6EE0AC), fontSize: 13)));
     }
-    return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('当前身份（${store.me.name}）无操作权限。到「我的 → 账号与权限管理」切换身份可体验接单/验收流程。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
+    return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('当前身份（${store.me.name}）无操作权限，请联系系统管理员处理。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
   }
 
   Widget _card(List<Widget> children) => Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));

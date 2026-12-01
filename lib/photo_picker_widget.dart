@@ -1,9 +1,10 @@
 /// 通用照片组件：拍照 / 相册选图 → 自动加水印 → 缩略图预览（可删、可放大）
 /// 用于巡视建单、执行反馈、内部开单、完工填报四处。
 
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'photo_service.dart';
+import 'photo_image.dart';
+import 'gallery_multi_picker_page.dart';
 
 class PhotoPickerWidget extends StatefulWidget {
   final List<String> paths;
@@ -11,6 +12,8 @@ class PhotoPickerWidget extends StatefulWidget {
   /// 返回水印业务信息（每次拍照时取当前表单最新值）
   final PhotoMeta Function() metaBuilder;
   final String label;
+  /// 云端归档分类：tasks(巡视) / orders(派工) / feedback(反馈)
+  final String kind;
 
   const PhotoPickerWidget({
     super.key,
@@ -18,6 +21,7 @@ class PhotoPickerWidget extends StatefulWidget {
     required this.onChanged,
     required this.metaBuilder,
     this.label = '现场照片',
+    this.kind = 'misc',
   });
 
   @override
@@ -30,11 +34,20 @@ class _PhotoPickerWidgetState extends State<PhotoPickerWidget> {
   Future<void> _add(bool camera) async {
     setState(() => _busy = true);
     try {
-      final path = camera
-          ? await PhotoService.takePhoto(widget.metaBuilder())
-          : await PhotoService.pickFromGallery(widget.metaBuilder());
-      if (path != null) {
-        widget.onChanged([...widget.paths, path]);
+      if (camera) {
+        // 拍照仍是一次一张
+        final path = await PhotoService.takePhoto(widget.metaBuilder(), kind: widget.kind);
+        if (path != null) widget.onChanged([...widget.paths, path]);
+      } else {
+        // 应用内自选相册（微信式多选：勾选圈+数字+发送N），绕开国产 ROM 系统图库单选问题
+        final rawPaths = await Navigator.of(context).push<List<String>>(
+          MaterialPageRoute(builder: (_) => const GalleryMultiPickerPage()),
+        );
+        if (rawPaths != null && rawPaths.isNotEmpty) {
+          if (mounted) setState(() => _busy = true);
+          final picked = await PhotoService.bakeUploadMany(rawPaths, widget.metaBuilder(), kind: widget.kind);
+          if (picked.isNotEmpty) widget.onChanged([...widget.paths, ...picked]);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -45,19 +58,7 @@ class _PhotoPickerWidgetState extends State<PhotoPickerWidget> {
     }
   }
 
-  void _preview(String path) {
-    showDialog(
-      context: context,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Image.file(File(path), fit: BoxFit.contain),
-          const SizedBox(height: 12),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭', style: TextStyle(color: Colors.white))),
-        ]),
-      ),
-    );
-  }
+  void _preview(String path) => previewPhoto(context, path);
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +89,7 @@ class _PhotoPickerWidgetState extends State<PhotoPickerWidget> {
             ...widget.paths.asMap().entries.map((e) => GestureDetector(
                   onTap: () => _preview(e.value),
                   child: Stack(children: [
-                    ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(e.value), width: 68, height: 68, fit: BoxFit.cover)),
+                    ClipRRect(borderRadius: BorderRadius.circular(8), child: PhotoImage(e.value, width: 68, height: 68)),
                     Positioned(right: 0, top: 0, child: GestureDetector(
                       onTap: () {
                         PhotoService.remove(e.value);
@@ -101,7 +102,7 @@ class _PhotoPickerWidgetState extends State<PhotoPickerWidget> {
           ]),
         ),
       if (widget.paths.isEmpty)
-        const Padding(padding: EdgeInsets.only(top: 8, left: 76), child: Text('未添加照片（拍照自动带水印）', style: TextStyle(fontSize: 11, color: Colors.white38))),
+        const Padding(padding: EdgeInsets.only(top: 8, left: 76), child: Text('未添加照片（相册可一次多选，均自动带水印）', style: TextStyle(fontSize: 11, color: Colors.white38))),
     ]);
   }
 }

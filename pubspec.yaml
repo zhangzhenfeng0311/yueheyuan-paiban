@@ -14,15 +14,30 @@ dependencies:
   provider: ^6.1.2                # 状态管理
   path_provider: ^2.1.4           # 文件路径（导出用）
   share_plus: ^10.0.2             # 系统分享（导出 Excel）
-  excel: ^4.0.6                   # 生成 xlsx 台账
+  excel: ^4.0.6                   # 生成 xlsx 台账 + 读 xlsx
+  archive: ^3.6.1                 # 读 xlsx 时的 zip 解包（归一化 WPS 表，规避 excel 包 numFmt bug）
   intl: ^0.19.0                   # 日期格式化
+  flutter_localizations:
+    sdk: flutter                  # 中文 Localizations（日期/时间选择器中文化）
   image_picker: ^1.1.2            # 拍照/选图
+  file_picker: ^8.0.3             # 选择本地 xlsx 文件（装修台账导入）
   http: ^1.2.2                    # 云端接口预留
+  photo_manager: ^3.12.0
+  image: ^4.3.0
+  geolocator: 10.1.1          # 员工工作轨迹：前台定时采集 GPS 坐标上报（固定版本兼容老构建）
+  # 不内嵌百度地图 SDK：其 Flutter 插件 native 核心类在本工程打包环境下未进 dex，
+  # 启动自动注册即崩溃。员工轨迹改为「列表 + 系统浏览器打开百度地图网页版」。
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+
+# 老构建骨架（Flutter 3.24 + 旧 AGP）没有 flutter.compileSdkVersion 扩展属性，
+# geolocator_android 4.6+ 的 build.gradle 用该属性会编译失败；
+# 固定到 4.3.0（硬编码 compileSdkVersion 33）以兼容。
+dependency_overrides:
+  geolocator_android: 4.3.0
 
 flutter:
   uses-material-design: true

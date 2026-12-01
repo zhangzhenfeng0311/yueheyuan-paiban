@@ -7,6 +7,7 @@ import '../store.dart';
 import '../models.dart';
 import '../photo_service.dart';
 import '../photo_picker_widget.dart';
+import '../datepickers.dart';
 
 class TaskCreatePage extends StatefulWidget {
   const TaskCreatePage({super.key});
@@ -43,8 +44,8 @@ class _TaskCreatePageState extends State<TaskCreatePage> {
   }
 
   void _pickDate(bool found) async {
-    final d = await showDatePicker(
-      context: context,
+    final d = await cnPickDate(
+      context,
       initialDate: DateTime.now(),
       firstDate: DateTime(2024),
       lastDate: DateTime(2030),
@@ -104,6 +105,7 @@ class _TaskCreatePageState extends State<TaskCreatePage> {
           PhotoPickerWidget(
             paths: _photos,
             label: '现场照片',
+            kind: 'tasks',
             metaBuilder: () => PhotoMeta(
               project: '悦和园社区物业日常巡查派单系统',
               location: '${_building ?? ''}${_unit ?? ''}${_detail.text.isNotEmpty ? ' ${_detail.text}' : ''}',
@@ -126,7 +128,7 @@ class _TaskCreatePageState extends State<TaskCreatePage> {
           _dropdown('初始状态', _rectify, ['进行中', '未完成', '已完成'].map((s) => (s, s)).toList(), (v) => setState(() => _rectify = v ?? _rectify)),
           _row('整改期限', TextButton(onPressed: () => _pickDate(false), child: Text(_deadline ?? '选择日期'))),
           _row('复查日期', TextButton(onPressed: () async {
-            final d = await showDatePicker(context: context, initialDate: DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime(2030));
+            final d = await cnPickDate(context, initialDate: DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime(2030));
             if (d != null) setState(() => _reviewDate = '${d.year}-${_p(d.month)}-${_p(d.day)}');
           }, child: Text(_reviewDate ?? '选择日期'))),
           _input('整改要求 / 备注', _remark, '制单人下发，接单人不可改', maxLines: 2),

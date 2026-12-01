@@ -1,0 +1,13 @@
+{
+  "name": "yueheyuan-paiban-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "悦和园物业派单网页版 · 静态托管 + CloudBase API 同源代理",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=16"
+  }
+}

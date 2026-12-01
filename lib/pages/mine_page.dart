@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants.dart';
 import '../store.dart';
-import 'module_gate_page.dart';
-import 'admin_page.dart';
+import '../location_service.dart';
+import 'change_password_page.dart';
+import 'profile_page.dart';
 
 class MinePage extends StatelessWidget {
   const MinePage({super.key});
@@ -24,31 +25,41 @@ class MinePage extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(me.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               const SizedBox(height: 3),
-              Text('${deptLabel(me.dept)} · ${me.isAdmin ? '系统管理员（最高权限）' : '执行人'}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
+              Text('${deptLabel(me.dept)} · ${me.isSuperAdmin ? '超级管理员' : (me.isAdmin ? '系统管理员' : '执行人')}', style: const TextStyle(fontSize: 11, color: Colors.white54)),
             ]),
           ]),
           const SizedBox(height: 8),
-          Row(children: [
-            _permTag('巡视派单', me.permPatrol, const Color(0xFFD4302B)),
-            const SizedBox(width: 8),
-            _permTag('内部派单', me.permInternal, const Color(0xFF3D8BF2)),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final m in kPermModules.where((x) => me.canUse(x.code)))
+              _permTag(m.title, true, Color(m.color)),
+            if (!me.isAdmin && kPermModules.every((x) => !me.canUse(x.code)))
+              const Text('未授权任何模块，请联系管理员', style: TextStyle(fontSize: 11, color: Color(0xFFFFB3AE))),
           ]),
         ]),
         const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfilePage())),
+          icon: const Icon(Icons.person_outline, size: 18),
+          label: const Text('个人中心（我的工单 / 改密码 / 改部门 / 试听提示音）'),
+          style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 46), backgroundColor: const Color(0xFFD4302B)),
+        ),
+        const SizedBox(height: 16),
         const Text('账号与权限', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),
-        if (store.isAdmin) ...[
-          FilledButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminPage())),
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD4302B)),
-            child: const Text('系统管理（审核 / 删人 / 授权 / 删单）'),
-          ),
-          const SizedBox(height: 10),
-        ],
-        FilledButton(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountEntryPage())),
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF3D8BF2)),
-          child: const Text('注册 / 切换身份'),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordPage())),
+          icon: const Icon(Icons.lock_outline, size: 17),
+          label: const Text('修改密码'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 44), foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24)),
+        ),
+        const SizedBox(height: 10),
+        // 系统管理已统一收拢到「个人中心 → 管理员专区」，仅管理员可见
+        const SizedBox(height: 2),
+        OutlinedButton.icon(
+          onPressed: () { store.logout(); Navigator.of(context).popUntil((r) => r.isFirst); },
+          icon: const Icon(Icons.logout, size: 17),
+          label: const Text('退出登录 / 切换身份'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 44), side: BorderSide(color: Colors.white24), foregroundColor: Colors.white),
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -57,6 +68,17 @@ class MinePage extends StatelessWidget {
           label: const Text('返回模块选择（切换系统）'),
           style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 44), side: BorderSide(color: Colors.white24), foregroundColor: Colors.white),
         ),
+        const SizedBox(height: 16),
+        const Text('定位上报（供管理员查看工作轨迹）', style: TextStyle(fontSize: 14, color: Colors.white70)),
+        const SizedBox(height: 8),
+        _card([
+          _kv('当前状态', LocationReporter.instance.lastReportState),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text('需保持 App 打开并停留在前台才会上报（约每 90 秒一次）；切到后台或锁屏即停止。若显示失败，请检查手机 GPS 总开关 + 给本 App 的定位权限选「使用时允许」。',
+                style: TextStyle(fontSize: 11, color: Colors.white38, height: 1.5)),
+          ),
+        ]),
         const SizedBox(height: 16),
         const Text('数据', style: TextStyle(fontSize: 14, color: Colors.white70)),
         const SizedBox(height: 8),

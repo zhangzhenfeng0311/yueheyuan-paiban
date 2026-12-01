@@ -2,12 +2,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'dart:io';
 import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
 import '../photo_service.dart';
 import '../photo_picker_widget.dart';
+import '../photo_image.dart';
 
 class TaskDetailPage extends StatefulWidget {
   final String taskId;
@@ -22,22 +22,10 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
   String _fbStatus = '已完成';
   List<String> _fbPhotos = [];
 
-  /// 点开水印照片大图
-  void _previewPhoto(String path) {
-    showDialog(context: context, builder: (_) => Dialog(
-      backgroundColor: Colors.transparent,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Image.file(File(path), fit: BoxFit.contain),
-        const SizedBox(height: 12),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭', style: TextStyle(color: Colors.white))),
-      ]),
-    ));
-  }
-
-  /// 照片缩略图行（派单现场照 / 反馈照通用）
+  /// 照片缩略图行（派单现场照 / 反馈照通用，云端/本地自动识别）
   Widget _photoRow(List<String> paths) => Wrap(spacing: 8, runSpacing: 8, children: paths.map((p) => GestureDetector(
-    onTap: () => _previewPhoto(p),
-    child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(p), width: 62, height: 62, fit: BoxFit.cover)),
+    onTap: () => previewPhoto(context, p),
+    child: ClipRRect(borderRadius: BorderRadius.circular(8), child: PhotoImage(p, width: 62, height: 62)),
   )).toList());
 
   @override
@@ -111,6 +99,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
           PhotoPickerWidget(
             paths: _fbPhotos,
             label: '整改后照片',
+            kind: 'feedback',
             metaBuilder: () => PhotoMeta(
               project: '悦和园社区物业日常巡查派单系统 · 执行反馈',
               location: '${t.building} ${t.unit}${t.detail.isNotEmpty ? ' · $t.detail' : ''}',
@@ -143,7 +132,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
     if (t.status == stClosed) {
       return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF1FB573).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: const Text('✅ 本单已复查通过、闭环留痕。', style: TextStyle(color: Color(0xFF6EE0AC), fontSize: 13)));
     }
-    return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('当前身份（${store.me.name}）无操作权限。到「我的」切换身份可体验执行 / 复查。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
+    return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('当前身份（${store.me.name}）无操作权限，请联系系统管理员处理。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
   }
 
   Widget _infoCard(List<Widget> children) => Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));

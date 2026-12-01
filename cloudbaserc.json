@@ -1,0 +1,16 @@
+{
+  "$schema": "https://framework-1258016615.tcloudbaseapp.com/schema/latest/cloudbaserc.json",
+  "envId": "yueheyuan-app-d5ghab1v885d5f838",
+  "region": "ap-shanghai",
+  "functionRootPath": "./cloudfunctions",
+  "functions": [
+    {
+      "name": "paibanApi",
+      "runtime": "Nodejs18.15",
+      "timeout": 60,
+      "memorySize": 256,
+      "ignore": ["node_modules", ".DS_Store"],
+      "installDependency": true
+    }
+  ]
+}

@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'constants.dart';
 import 'models.dart';
+import 'xlsx_inline_images.dart';
+import 'special/special_export.dart';
 
 Future<void> exportTasksExcel(List<Task> tasks, {required String Function(String) userName}) async {
   final excel = Excel.createExcel();
@@ -90,5 +92,74 @@ Future<void> exportWorkOrdersExcel(List<WorkOrder> orders, {required String Func
   final name = '悦和园内部派工单台账_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}.xlsx';
   final file = File('${dir.path}/$name');
   await file.writeAsBytes(bytes);
+  await Share.shareXFiles([XFile(file.path)], subject: name);
+}
+
+
+/// 内部派工单台账导出（含现场照片缩略图 + 大图页）
+/// 只导出传入的工单（多选时用），照片直接嵌在"现场照片"列，点缩略图跳大图页。
+Future<void> exportWorkOrdersExcelWithPhotos(
+  List<WorkOrder> orders, {
+  required String Function(String) userName,
+}) async {
+  final excel = Excel.createExcel();
+  final sheet = excel['内部派工单台账'];
+  excel.delete('Sheet1');
+
+  final heads = <String>[
+    '序号', '派工单号', 'No.', '房间号', '报修内容', '开单人', '接单人',
+    '报修时间', '接单时间', '到现场时间', '完成情况', '完成时间',
+    '产生费用(元)', '费用大写', '满意度', '业主签字',
+    '下单报修照(处理前)', '完工现场照(处理后)', '当前状态', '验收时间', '验收意见',
+  ];
+  sheet.appendRow([TextCellValue('物业内部派单系统 · 派工单台账（共 ${orders.length} 单·含前后对比照片）')]);
+  sheet.appendRow(heads.map((h) => TextCellValue(h)).toList());
+
+  final sorted = [...orders]..sort((a, b) => b.reportTime.compareTo(a.reportTime));
+  final reportPhotoCol = heads.indexOf('下单报修照(处理前)');
+  final donePhotoCol = heads.indexOf('完工现场照(处理后)');
+
+  // 预取所有照片（云端未命中缓存会自动补拉）：下单报修照 + 完工现场照
+  final photoRefs = <String>{};
+  for (final o in sorted) {
+    photoRefs.addAll(o.reportPhotoPaths.where((x) => x.isNotEmpty));
+    photoRefs.addAll(o.photoPaths.where((x) => x.isNotEmpty));
+  }
+  final photos = LedgerPhotoCollector();
+  await photos.prefetch(photoRefs);
+
+  int idx = 1;
+  int row = 2; // 0-based：第1行是标题，第2行是表头，数据从第3行(row=2)开始
+  for (final o in sorted) {
+    final reportRefs = o.reportPhotoPaths.where((x) => x.isNotEmpty).toList();
+    final doneRefs = o.photoPaths.where((x) => x.isNotEmpty).toList();
+    final reportText = photos.cell(row: row, col: reportPhotoCol, refs: reportRefs);
+    final doneText = photos.cell(row: row, col: donePhotoCol, refs: doneRefs);
+    final rowData = <String>[
+      '${idx++}', o.id, o.serial, o.room, o.content,
+      userName(o.creatorId), userName(o.assigneeId),
+      o.reportTime, o.acceptTime, o.arriveTime, o.result, o.finishTime,
+      o.fee, o.feeUpper, o.satisfaction, o.ownerSign,
+      reportText, doneText,
+      kWoStatus[o.status]?.label ?? o.status, o.verifyTime, o.verifyNote,
+    ];
+    sheet.appendRow(rowData.map((c) => TextCellValue(c)).toList());
+    row++;
+  }
+
+  // 行高按每单照片数撑开（与专项台账同一口径）
+  for (final e in photos.rowCounts.entries) {
+    sheet.setRowHeight(e.key, e.value * 42.0 + 24);
+  }
+
+  final raw = excel.encode();
+  if (raw == null) return;
+  final xlsx = XlsxEmbedder.embed(raw, photos.images);
+
+  final dir = await getTemporaryDirectory();
+  final now = DateTime.now();
+  final name = '悦和园内部派工单台账_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_含照片.xlsx';
+  final file = File('${dir.path}/$name');
+  await file.writeAsBytes(xlsx);
   await Share.shareXFiles([XFile(file.path)], subject: name);
 }
