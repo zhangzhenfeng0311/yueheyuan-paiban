@@ -443,7 +443,7 @@ RenoPeriod renoParsePeriod(String raw) {
 
 // ============ 版本号 ============
 /// 当前版本（与发版文件名一致，供入口页/个人中心展示）
-const String kAppVersion = 'v15.2';
+const String kAppVersion = 'v15.3';
 
 // ============ 主题色 ============
 const int colorRed = 0xFFD4302B;
