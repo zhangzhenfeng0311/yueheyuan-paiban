@@ -42,27 +42,27 @@ class _GovListPageState extends State<GovListPage> {
     }
   }
 
-  Future<void> _import() async {
+  /// v15.3：补推本地尚未同步到云端的 App 录入工单（不再从小程序/网站导入）
+  Future<void> _retryPending() async {
     if (_importing) return;
     final store = context.read<AppStore>();
     setState(() => _importing = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final summary = await store.importGovTickets();
+      final r = await store.retryPendingGov();
       if (!mounted) return;
       setState(() => _importing = false);
-      if (summary['ok'] == true) {
-        messenger.showSnackBar(SnackBar(
-          content: Text('已导入 ${summary['imported'] ?? 0} 条（画布 ${summary['canvas'] ?? 0} + 台账 ${summary['taizhang'] ?? 0}），总 ${summary['total'] ?? 0}'),
-        ));
-        await _refresh();
-      } else {
-        messenger.showSnackBar(SnackBar(content: Text('导入失败：${summary['error'] ?? summary['message'] ?? '未知'}')));
-      }
+      final ok = r['ok'] ?? 0, fail = r['fail'] ?? 0;
+      messenger.showSnackBar(SnackBar(
+        content: Text(ok == 0 && fail == 0
+            ? '没有待补推的工单（全部已同步）'
+            : '补推完成：成功 $ok 条${fail > 0 ? '，失败 $fail 条' : ''}'),
+      ));
+      await _refresh();
     } catch (e) {
       if (!mounted) return;
       setState(() => _importing = false);
-      messenger.showSnackBar(SnackBar(content: Text('导入异常：$e')));
+      messenger.showSnackBar(SnackBar(content: Text('补推异常：$e')));
     }
   }
 
@@ -100,11 +100,11 @@ class _GovListPageState extends State<GovListPage> {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GovEditPage())).then((_) => _refresh()),
           ),
           IconButton(
-            tooltip: '清空并重新导入（超管）',
+            tooltip: '补推未同步工单到云端（超管）',
             icon: _importing
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFF0AA2C)))
-                : const Icon(Icons.refresh, color: Color(0xFFF0AA2C)),
-            onPressed: _importing ? null : _import,
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF3D8BF2)))
+                : const Icon(Icons.cloud_upload_outlined, color: Color(0xFF3D8BF2)),
+            onPressed: _importing ? null : _retryPending,
           ),
           const SizedBox(width: 2),
         ],
