@@ -998,15 +998,27 @@ class GovTicket {
   final String assigneeName;
   final String importedAt;
   /// 照片 URL 映射：field → [url]（beforePhotos/afterPhotos/photos/...）
+  /// App 本地录入时存 cimg://id；导入镜像时存 http url
   final Map<String, List<String>> photoUrls;
   /// 源记录全量快照（raw），详情页按需展开
   final Map<String, dynamic> raw;
+  /// ===== App 本地录入扩展（v15.2 起，App 成为数据源）=====
+  /// 数据来源标记：'app' = App 端录入；'yueheyuanshuju'/'zzfzzf180' = 网站镜像导入
+  final String origin;
+  /// 分类定制字段：field key → 值（车牌/住户数/违建面积…按 7 类业务不同）
+  final Map<String, String> bizFields;
+  /// 记录创建人 / 创建时间 / 最后修改时间（App 录入时写）
+  final String createdBy;
+  final String createdAt;
+  final String updatedAt;
 
   GovTicket({
     this.id = '', this.source = '', this.biz = 'legacy', this.status = '',
     this.ticketNo = '', this.title = '', this.building = '', this.unit = '',
     this.owner = '', this.detail = '', this.deadline = '', this.assigneeName = '',
     this.importedAt = '', this.photoUrls = const {}, this.raw = const {},
+    this.origin = '', this.bizFields = const {},
+    this.createdBy = '', this.createdAt = '', this.updatedAt = '',
   });
 
   /// 按业务键取主照片 URL（beforePhotos 优先，再 afterPhotos）
@@ -1026,6 +1038,8 @@ class GovTicket {
         'owner': owner, 'detail': detail, 'deadline': deadline,
         'assigneeName': assigneeName, 'importedAt': importedAt,
         'photoUrls': photoUrls, 'raw': raw,
+        'origin': origin, 'bizFields': bizFields,
+        'createdBy': createdBy, 'createdAt': createdAt, 'updatedAt': updatedAt,
       };
 
   factory GovTicket.fromJson(Map<String, dynamic> m) {
@@ -1059,6 +1073,13 @@ class GovTicket {
       importedAt: m['importedAt']?.toString() ?? '',
       photoUrls: parsePhotoUrls(m['photoUrls']),
       raw: parseRaw(m['raw']),
+      origin: m['origin']?.toString() ?? '',
+      bizFields: (m['bizFields'] is Map)
+          ? (m['bizFields'] as Map).map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''))
+          : <String, String>{},
+      createdBy: m['createdBy']?.toString() ?? '',
+      createdAt: m['createdAt']?.toString() ?? '',
+      updatedAt: m['updatedAt']?.toString() ?? '',
     );
   }
 }

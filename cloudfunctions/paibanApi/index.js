@@ -32,6 +32,7 @@ const TABLE = {
   specialOps: 'special_ops', passwordResets: 'password_resets',
   // 分公司环保（新增表，建表脚本 20261125150000 之前调用会优雅跳过）
   envItems: 'env_items', envContracts: 'env_contracts',
+  govTickets: 'gov_tickets', // 综合治理台账（v15.2 起 App 可录入，超管专属）
 };
 
 // App(camelCase) -> PG(snake_case)
@@ -98,6 +99,13 @@ const FIELD_MAP = {
     completedBy: 'completed_by', completedAt: 'completed_at', completionNote: 'completion_note',
     completionPhotos: 'completion_photos', docPhotos: 'doc_photos',
   },
+  govTickets: {
+    ticketNo: 'ticket_no', assigneeName: 'assignee_name',
+    importedAt: 'imported_at', photoUrls: 'photo_urls',
+    // App 本地录入扩展字段
+    bizFields: 'biz_fields', createdBy: 'created_by',
+    createdAt: 'created_at', updatedAt: 'updated_at',
+  },
 };
 // PG(snake_case) -> App(camelCase)
 const REV_MAP = {};
@@ -105,7 +113,7 @@ for (const kind of Object.keys(FIELD_MAP)) {
   REV_MAP[kind] = {};
   for (const [c, s] of Object.entries(FIELD_MAP[kind])) REV_MAP[kind][s] = c;
 }
-const JSON_COLS = new Set(['photo_paths', 'report_photo_paths', 'feedback', 'review', 'fields', 'result_photos', 'stage_photos', 'photos', 'rectify_photos', 'history', 'pdfs', 'pdf_names', 'completion_photos', 'doc_photos', 'perms', 'branch_projects', 'reject_docs']);
+const JSON_COLS = new Set(['photo_paths', 'report_photo_paths', 'feedback', 'review', 'fields', 'result_photos', 'stage_photos', 'photos', 'rectify_photos', 'history', 'pdfs', 'pdf_names', 'completion_photos', 'doc_photos', 'perms', 'branch_projects', 'reject_docs', 'raw', 'photo_urls', 'biz_fields']);
 
 /** 环保表专用字段（表未创建时 pullTable 走单表分支才用到） */
 const ENV_COLS = new Set(['photos', 'pdfs', 'pdf_names']);
@@ -902,7 +910,7 @@ exports.main = async (event) => {
       const callerId = String(body.callerId || '').trim();
       if (!(await isSuperAdmin(callerId))) return fail('无权查看综合治理台账（仅超级管理员）', 'FORBIDDEN');
       const { data, error } = await db.from('gov_tickets')
-        .select('id,source,biz,status,ticket_no,title,building,unit,owner,detail,deadline,assignee_name,photo_urls,raw,imported_at')
+        .select('id,source,biz,status,ticket_no,title,building,unit,owner,detail,deadline,assignee_name,photo_urls,raw,imported_at,origin,biz_fields,created_by,created_at,updated_at')
         .eq('deleted', false).range(0, 2000);
       if (error) return fail('读取综合治理数据失败: ' + (error.message || JSON.stringify(error)), 'GOV_LIST_FAIL');
       // 兼容两种存量数据：新记录 photo_urls 存 {field: [urls]}；旧记录只有 raw 内的 xxxUrl 字段
@@ -924,6 +932,9 @@ exports.main = async (event) => {
         owner: r.owner, detail: r.detail, deadline: r.deadline, assigneeName: r.assignee_name,
         photoUrls: normPhoto(r),
         importedAt: r.imported_at,
+        origin: r.origin || '',
+        bizFields: (() => { const v = r.biz_fields; return (v && typeof v === 'object') ? v : ((typeof v === 'string' && v && v !== 'null') ? (() => { try { const p = JSON.parse(v); return p && typeof p === 'object' ? p : {}; } catch (e) { return {}; } })() : {}); })(),
+        createdBy: r.created_by || '', createdAt: r.created_at || '', updatedAt: r.updated_at || '',
         raw: (() => { const rv = r.raw; return (rv && typeof rv === 'object') ? rv : ((typeof rv === 'string' && rv && rv !== 'null') ? (() => { try { const p = JSON.parse(rv); return p && typeof p === 'object' ? p : {}; } catch (e) { return {}; } })() : {}); })(),
       }));
       const stats = { total: list.length, byBiz: {}, byStatus: {} };
@@ -941,6 +952,36 @@ exports.main = async (event) => {
       const { error } = await db.from('gov_tickets').delete().eq('deleted', false);
       if (error) return fail('清除失败: ' + (error.message || JSON.stringify(error)), 'GOV_CLR_FAIL');
       return ok({ cleared: true });
+    }
+
+    // ===== v15.2：App 作为数据源，超管可增改删治理工单 =====
+    // govUpsert：新增/编辑一条（主键 id，App 生成；origin='app' 标记为 App 录入）
+    if (action === 'govUpsert') {
+      const callerId = String(body.callerId || '').trim();
+      if (!(await isSuperAdmin(callerId))) return fail('无权录入（仅超级管理员）', 'FORBIDDEN');
+      const obj = body.row;
+      if (!obj || !obj.id) return fail('缺少记录 id', 'BAD_PARAM');
+      // 强制标记 App 来源 + 修改时间，防止前端伪造外部镜像来源
+      const rowObj = Object.assign({}, obj, {
+        source: 'app', origin: 'app',
+        updatedAt: new Date().toISOString(),
+        createdBy: String(obj.createdBy || callerId),
+        createdAt: obj.createdAt || new Date().toISOString(),
+      });
+      const { error } = await db.from('gov_tickets').upsert(toRow('govTickets', rowObj), { onConflict: 'id' });
+      if (error) return fail('保存治理工单失败: ' + (error.message || JSON.stringify(error)), 'GOV_UPSERT_FAIL');
+      return ok({ id: obj.id });
+    }
+
+    // govDelete：软删除一条（超管专属）
+    if (action === 'govDelete') {
+      const callerId = String(body.callerId || '').trim();
+      if (!(await isSuperAdmin(callerId))) return fail('无权删除（仅超级管理员）', 'FORBIDDEN');
+      const id = String(body.id || '').trim();
+      if (!id) return fail('缺少记录 id', 'BAD_PARAM');
+      const { error } = await db.from('gov_tickets').update({ deleted: true, updated_at: new Date().toISOString() }).eq('id', id);
+      if (error) return fail('删除治理工单失败: ' + (error.message || JSON.stringify(error)), 'GOV_DEL_FAIL');
+      return ok({ id, deleted: true });
     }
 
     return fail('未知 action: ' + action, 'BAD_ACTION');

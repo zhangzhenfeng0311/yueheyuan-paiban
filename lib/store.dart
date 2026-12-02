@@ -635,6 +635,35 @@ class AppStore extends ChangeNotifier {
     }
   }
 
+  /// v15.2：App 作为数据源——保存一条治理工单（新增或编辑，超管专属）
+  /// 先写本地（秒开），再异步推云；返回是否云端保存成功。
+  Future<bool> saveGovTicket(GovTicket t) async {
+    final me = userById(currentUserId);
+    if (me?.isSuperAdmin != true) return false;
+    final idx = govTickets.indexWhere((g) => g.id == t.id);
+    if (idx >= 0) {
+      govTickets[idx] = t;
+    } else {
+      govTickets.insert(0, t);
+    }
+    await _persistLocalOnly();
+    notifyListeners();
+    return await CloudApi.govUpsert(me!.id, t.toJson());
+  }
+
+  /// v15.2：软删除一条治理工单（超管专属）
+  Future<bool> deleteGovTicket(String id) async {
+    final me = userById(currentUserId);
+    if (me?.isSuperAdmin != true) return false;
+    govTickets.removeWhere((g) => g.id == id);
+    await _persistLocalOnly();
+    notifyListeners();
+    return await CloudApi.govDelete(me!.id, id);
+  }
+
+  /// 生成 App 本地治理工单 id（源镜像 id 是 mongo _id，本地用前缀区分）
+  String newGovId() => 'app_${DateTime.now().microsecondsSinceEpoch}';
+
   String _nowStr() {
     final n = DateTime.now();
     String p(int x) => x.toString().padLeft(2, '0');

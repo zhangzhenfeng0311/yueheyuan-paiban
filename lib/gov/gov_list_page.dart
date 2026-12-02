@@ -9,6 +9,7 @@ import '../store.dart';
 import '../pull_refresh.dart';
 import 'gov_constants.dart';
 import 'gov_detail_page.dart';
+import 'gov_edit_page.dart';
 
 class GovListPage extends StatefulWidget {
   const GovListPage({super.key});
@@ -92,6 +93,12 @@ class _GovListPageState extends State<GovListPage> {
         centerTitle: false,
         title: const Text('综合治理台账', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         actions: [
+          // v15.2：App 作为数据源，超管可新增
+          IconButton(
+            tooltip: '新增治理工单',
+            icon: const Icon(Icons.add_circle_outline, color: Color(0xFF1FB573)),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GovEditPage())).then((_) => _refresh()),
+          ),
           IconButton(
             tooltip: '清空并重新导入（超管）',
             icon: _importing
@@ -99,7 +106,7 @@ class _GovListPageState extends State<GovListPage> {
                 : const Icon(Icons.refresh, color: Color(0xFFF0AA2C)),
             onPressed: _importing ? null : _import,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 2),
         ],
       ),
       body: Column(children: [

@@ -106,6 +106,18 @@ class CloudApi {
   static Future<Map<String, dynamic>?> govClear(String callerId) =>
       _call({'action': 'govClear', 'callerId': callerId});
 
+  /// v15.2 App 作为数据源：新增/编辑一条治理工单（超管专属）。
+  static Future<bool> govUpsert(String callerId, Map<String, dynamic> row) async {
+    final d = await _callLong({'action': 'govUpsert', 'callerId': callerId, 'row': row});
+    return d != null;
+  }
+
+  /// v15.2：软删除一条治理工单（超管专属）。
+  static Future<bool> govDelete(String callerId, String id) async {
+    final d = await _call({'action': 'govDelete', 'callerId': callerId, 'id': id});
+    return d != null;
+  }
+
   /// 增量推送单条记录（多设备协作安全，避免整表互相覆盖）
   static Future<bool> upsertOne(String kind, Map<String, dynamic> row) async {
     final d = await _call({'action': 'upsertOne', 'kind': kind, 'row': row});

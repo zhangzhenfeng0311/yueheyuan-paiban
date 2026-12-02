@@ -7,6 +7,7 @@ import '../constants.dart';
 import '../models.dart';
 import '../store.dart';
 import 'gov_constants.dart';
+import 'gov_edit_page.dart';
 
 class GovDetailPage extends StatelessWidget {
   final GovTicket ticket;
@@ -48,6 +49,16 @@ class GovDetailPage extends StatelessWidget {
         elevation: 0,
         centerTitle: false,
         title: const Text('治理工单详情', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+        actions: [
+          // v15.2：超管可编辑（含删除）；仅 App 录入的工单可改，网站镜像只读
+          if (store.me.isSuperAdmin && t.origin == 'app')
+            IconButton(
+              tooltip: '编辑',
+              icon: const Icon(Icons.edit_outlined, color: Color(0xFFF0AA2C)),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GovEditPage(ticket: t))),
+            ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: CustomScrollView(slivers: [
         SliverToBoxAdapter(child: _Header(t: t, biz: biz, closed: closed, statusColor: statusColor, statusLabel: statusLabel)),
