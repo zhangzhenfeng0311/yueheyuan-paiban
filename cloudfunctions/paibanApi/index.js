@@ -968,6 +968,9 @@ exports.main = async (event) => {
         createdBy: String(obj.createdBy || callerId),
         createdAt: obj.createdAt || new Date().toISOString(),
       });
+      // 修复(2026-12-02)：imported_at 是 TIMESTAMPTZ，App 录入时默认空串 "" 会被 PG 拒绝。
+      // 空/非法值直接移除该键，让 PG 走 DEFAULT now()。
+      if (!rowObj.importedAt || !Date.parse(String(rowObj.importedAt))) delete rowObj.importedAt;
       const { error } = await db.from('gov_tickets').upsert(toRow('govTickets', rowObj), { onConflict: 'id' });
       if (error) return fail('保存治理工单失败: ' + (error.message || JSON.stringify(error)), 'GOV_UPSERT_FAIL');
       return ok({ id: obj.id });
