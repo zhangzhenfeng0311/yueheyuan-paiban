@@ -244,25 +244,27 @@ class _GovCard extends StatelessWidget {
               child: Icon(biz.icon, color: biz.color, size: 19),
             ),
             const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(t.title.isNotEmpty ? t.title : (t.ticketNo.isNotEmpty ? '工单 ${t.ticketNo}' : '综合治理工单'),
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white),
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 4),
-              Row(children: [
-                Text(biz.label, style: TextStyle(fontSize: 10.5, color: biz.color)),
-                if (t.building.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  Text('${t.building}${t.unit.isNotEmpty ? ' · ' + t.unit : ''}', style: const TextStyle(fontSize: 10.5, color: Color(0xFFB5BCC9))),
-                ],
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(color: closed ? const Color(0xFF1FB573).withOpacity(0.16) : color.withOpacity(0.16), borderRadius: BorderRadius.circular(6)),
-                  child: Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: closed ? const Color(0xFF1FB573) : color)),
-                ),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t.title.isNotEmpty ? t.title : (t.ticketNo.isNotEmpty ? '工单 ${t.ticketNo}' : '综合治理工单'),
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Colors.white),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 4),
+                Row(children: [
+                  Text(biz.label, style: TextStyle(fontSize: 10.5, color: biz.color)),
+                  if (t.building.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Text('${t.building}${t.unit.isNotEmpty ? ' · ' + t.unit : ''}', style: const TextStyle(fontSize: 10.5, color: Color(0xFFB5BCC9))),
+                  ],
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: closed ? const Color(0xFF1FB573).withOpacity(0.16) : color.withOpacity(0.16), borderRadius: BorderRadius.circular(6)),
+                    child: Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: closed ? const Color(0xFF1FB573) : color)),
+                  ),
+                ]),
               ]),
-            ]),
+            ),
           ]),
           const SizedBox(height: 10),
           if (photos.isNotEmpty)
