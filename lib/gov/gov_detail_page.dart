@@ -180,19 +180,21 @@ class _Header extends StatelessWidget {
             child: Icon(biz.icon, color: biz.color, size: 22),
           ),
           const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(t.title.isNotEmpty ? t.title : (t.ticketNo.isNotEmpty ? '工单 ${t.ticketNo}' : '综合治理工单'),
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
-              maxLines: 2, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 6),
-            Row(children: [
-              Text(biz.label, style: TextStyle(fontSize: 11, color: biz.color, fontWeight: FontWeight.w600)),
-              if (t.building.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Text('${t.building}${t.unit.isNotEmpty ? ' · ' + t.unit : ''}', style: const TextStyle(fontSize: 11, color: Colors.white70)),
-              ],
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t.title.isNotEmpty ? t.title : (t.ticketNo.isNotEmpty ? '工单 ${t.ticketNo}' : '综合治理工单'),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 6),
+              Row(children: [
+                Text(biz.label, style: TextStyle(fontSize: 11, color: biz.color, fontWeight: FontWeight.w600)),
+                if (t.building.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text('${t.building}${t.unit.isNotEmpty ? ' · ' + t.unit : ''}', style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                ],
+              ]),
             ]),
-          ]),
+          ),
         ]),
         const SizedBox(height: 14),
         Row(children: [
