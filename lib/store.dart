@@ -583,10 +583,13 @@ class AppStore extends ChangeNotifier {
     }
     try {
       final r = await CloudApi.govList(me!.id);
-      final list = ((r?['list'] as List?) ?? const [])
+      final cloudList = ((r?['list'] as List?) ?? const [])
           .map((e) => GovTicket.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-      govTickets = list;
+      // v15.3 合并保护：云端数据 + 本地 origin='app' 但云端没有的（未上云录入不丢）。
+      final cloudIds = cloudList.map((g) => g.id).toSet();
+      final localOnly = govTickets.where((g) => g.origin == 'app' && !cloudIds.contains(g.id)).toList();
+      govTickets = [...localOnly, ...cloudList];
       govLastSyncAt = _nowStr();
       await _persistLocalOnly();
       notifyListeners();
@@ -635,11 +638,14 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  /// v15.2：App 作为数据源——保存一条治理工单（新增或编辑，超管专属）
-  /// 先写本地（秒开），再异步推云；返回是否云端保存成功。
+  /// v15.3：App 作为数据源——保存一条治理工单（新增或编辑，超管专属）
+  /// 【修复静默失败】先推云，云端成功才写本地并视为已保存；
+  /// 云端失败则仍写本地兜底（供补推），但返回 false 让 UI 明确提示"未同步云端"。
   Future<bool> saveGovTicket(GovTicket t) async {
     final me = userById(currentUserId);
     if (me?.isSuperAdmin != true) return false;
+    final ok = await CloudApi.govUpsert(me!.id, t.toJson());
+    // 无论云端成功与否都写本地：成功→缓存最新；失败→保留待补推
     final idx = govTickets.indexWhere((g) => g.id == t.id);
     if (idx >= 0) {
       govTickets[idx] = t;
@@ -648,17 +654,45 @@ class AppStore extends ChangeNotifier {
     }
     await _persistLocalOnly();
     notifyListeners();
-    return await CloudApi.govUpsert(me!.id, t.toJson());
+    return ok;
   }
 
   /// v15.2：软删除一条治理工单（超管专属）
+  /// 同样先推云：云端删除成功才清本地；失败保留本地，避免误删。
   Future<bool> deleteGovTicket(String id) async {
     final me = userById(currentUserId);
     if (me?.isSuperAdmin != true) return false;
+    final ok = await CloudApi.govDelete(me!.id, id);
+    if (!ok) return false; // 云端没删掉，本地保留，等下次重试
     govTickets.removeWhere((g) => g.id == id);
     await _persistLocalOnly();
     notifyListeners();
-    return await CloudApi.govDelete(me!.id, id);
+    return true;
+  }
+
+  /// v15.3：补推本地尚未同步到云端的 App 录入工单（origin='app' 且云端不存在）。
+  /// 返回 (成功数, 失败数)。用于修复"本地有、云端无"的历史遗留。
+  Future<Map<String, int>> retryPendingGov() async {
+    final me = userById(currentUserId);
+    if (me?.isSuperAdmin != true) return {'ok': 0, 'fail': 0};
+    int ok = 0, fail = 0;
+    try {
+      final r = await CloudApi.govList(me!.id);
+      final cloudIds = <String>{};
+      for (final e in ((r?['list'] as List?) ?? const [])) {
+        final id = (e is Map ? e['id'] : null)?.toString();
+        if (id != null && id.isNotEmpty) cloudIds.add(id);
+      }
+      for (final g in List<GovTicket>.from(govTickets)) {
+        if (g.origin != 'app' || cloudIds.contains(g.id)) continue;
+        final done = await CloudApi.govUpsert(me.id, g.toJson());
+        if (done) ok++; else fail++;
+      }
+    } catch (_) {
+      fail++;
+    }
+    notifyListeners();
+    return {'ok': ok, 'fail': fail};
   }
 
   /// 生成 App 本地治理工单 id（源镜像 id 是 mongo _id，本地用前缀区分）
