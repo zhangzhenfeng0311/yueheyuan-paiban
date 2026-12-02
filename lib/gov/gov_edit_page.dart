@@ -139,8 +139,13 @@ class _GovEditPageState extends State<GovEditPage> {
     final ok = await store.saveGovTicket(t);
     if (!mounted) return;
     setState(() => _saving = false);
-    _toast(ok ? '已保存（云端同步成功）' : '已存本地（云端暂不可达，联网后可重试）');
-    if (ok) Navigator.pop(context);
+    if (ok) {
+      _toast('已保存并同步云端');
+      Navigator.pop(context);
+    } else {
+      // v15.3：明确告知未同步，用户可在列表点"补推"重试
+      _toast('⚠️ 未同步云端！已存本地，请在列表点云上传按钮补推');
+    }
   }
 
   Future<void> _delete() async {
