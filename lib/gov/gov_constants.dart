@@ -23,7 +23,7 @@ class GovBizMeta {
 /// 7 类业务元数据（与小程序 7 个模块 1:1 对齐）
 const List<GovBizMeta> kGovBizList = [
   GovBizMeta(
-    'weiting', '机动车违停', Icons.local_car_outlined, 0xFFE8912C,
+    'weiting', '机动车违停', Icons.directions_car, 0xFFE8912C,
     {
       '待处理':  ['待处理', 'FFE8912C', '0'],
       '处理中':  ['处理中', 'FF8F6CF2', '0'],
