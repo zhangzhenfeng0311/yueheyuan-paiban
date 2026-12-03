@@ -40,6 +40,84 @@ jobs:
         # 用带权限的清单覆盖默认清单（相机、相册、网络）
         run: cp config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 
+      - name: 配置 release 签名到 build.gradle（读 key.properties）
+        # flutter create 生成的 build.gradle 默认只有 debug 签名，release 走 debug keystore
+        # 这里直接替换成带 14.9 签名（key.properties）的完整 build.gradle
+        run: |
+          cat > android/app/build.gradle <<'GRADLE'
+          plugins {
+              id "com.android.application"
+              id "kotlin-android"
+              id "dev.flutter.flutter-gradle-plugin"
+          }
+
+          def localProperties = new Properties()
+          def localPropertiesFile = rootProject.file("local.properties")
+          if (localPropertiesFile.exists()) {
+              localProperties.load(new FileInputStream(localPropertiesFile))
+          }
+
+          def flutterVersionCode = localProperties.getProperty("flutter.versionCode")
+          if (flutterVersionCode == null) {
+              flutterVersionCode = "1"
+          }
+
+          def flutterVersionName = localProperties.getProperty("flutter.versionName")
+          if (flutterVersionName == null) {
+              flutterVersionName = "1.0"
+          }
+
+          // 14.9 签名：读 key.properties（由还原 keystore 步骤生成）
+          def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+          }
+
+          android {
+              namespace "com.yueheyuan.yueheyuan_paiban"
+              compileSdk flutter.compileSdkVersion
+              ndkVersion flutter.ndkVersion
+
+              defaultConfig {
+                  applicationId "com.yueheyuan.yueheyuan_paiban"
+                  minSdkVersion flutter.minSdkVersion
+                  targetSdkVersion flutter.targetSdkVersion
+                  versionCode flutterVersionCode.toInteger()
+                  versionName flutterVersionName
+              }
+
+              signingConfigs {
+                  release {
+                      if (keystoreProperties.getProperty("storeFile") != null) {
+                          storeFile file(keystoreProperties["storeFile"])
+                          storePassword keystoreProperties["storePassword"]
+                          keyAlias keystoreProperties["keyAlias"]
+                          keyPassword keystoreProperties["keyPassword"]
+                      }
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      signingConfig keystoreProperties.getProperty("storeFile") != null
+                          ? signingConfigs.release
+                          : null
+                      minSdkVersion flutter.minSdkVersion
+                      targetSdkVersion flutter.targetSdkVersion
+                      isMinifyEnabled false
+                      proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.txt"
+                  }
+              }
+          }
+
+          flutter {
+              source ".."
+          }
+
+          dependencies {}
+          GRADLE
+
       - name: 静态分析（发现问题只提示、不中断编译）
         continue-on-error: true
         run: flutter analyze
@@ -47,7 +125,19 @@ jobs:
       - name: 拉取依赖
         run: flutter pub get
 
-      - name: 编译 Release APK
+      - name: 还原 14.9 签名 keystore（与本机 v14.9 同一把 key，保证可覆盖安装）
+        # keystore 以 base64 存于 GitHub Secrets（KEYSTORE_BASE64），解包成 keystore.jks
+        # 本 key 是 Android 标准 debug keystore：别名 androiddebugkey / 密码 android（固定值）
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=android
+          keyPassword=android
+          keyAlias=androiddebugkey
+          storeFile=keystore.jks
+          EOF
+
+      - name: 编译 Release APK（用 14.9 签名）
         run: flutter build apk --release
 
       - name: 上传 APK 安装包
