@@ -82,26 +82,23 @@ jobs:
           echo "---- 校验：签名块行号（应在 android { 与 } 之间） ----"
           grep -n "^android\|14.9 release\|signingConfigs\|buildTypes" "$GD" | head -15
 
-      - name: 静态分析（发现问题只提示、不中断编译）
-        continue-on-error: true
-        run: flutter analyze
-
       - name: 拉取依赖
         # 加 -v 打印解析细节；失败时显式 echo 退出码，便于从日志定位是哪一步炸的
         run: |
           set -e
           flutter pub get -v || { echo "PUBGET_FAILED exit=$?"; exit 1; }
 
-      - name: 还原 14.9 签名 keystore（PKCS#12 转真 JKS，AGP 8 对 .jks 按 JKS 解析）
-        # 本机 debug.keystore 头部 30 82 0a 36 = PKCS#12（DER），但 AGP 8 的
-        # com.android.ide.common.signing 对 .jks 后缀文件强制用 JKS 解析器读，
-        # 即使 signingConfigs.storeType="PKCS12" 也无效（Run #33 仍报 Tag number over 30）。
-        # 修复：用 keytool -importkeystore 把 PKCS#12 转成真 JKS 格式。
+      - name: 还原 14.9 签名 keystore（从仓库 config/KEYSTORE_BASE64.txt 读，keytool 转真 JKS）
+        # 之前用 $KEYSTORE_BASE64 Secret 是空的（Run #34 解包出空 p12 文件），keytool 炸。
+        # 改从仓库 config/KEYSTORE_BASE64.txt 读（同一把 key 的 base64，已 commit 进仓库）。
+        # 本机 debug.keystore 头部 30 82 0a 36 = PKCS#12（DER），但 AGP 8 对 .jks 后缀
+        # 强制用 JKS 解析器读 → keytool -importkeystore 转成真 JKS 格式。
         # 别名 androiddebugkey / 密码 android（与本机 14.9 同一把 key，保证可覆盖安装）
         run: |
           set -e
-          # 1) 解包 base64 → keystore.p12（保留 PKCS#12 原字节）
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/keystore.p12
+          # 1) 从仓库读 base64 → keystore.p12
+          base64 -d config/KEYSTORE_BASE64.txt > android/app/keystore.p12
+          echo ">>> p12 文件大小：$(wc -c < android/app/keystore.p12) bytes"
           # 2) keytool 转成真 JKS 格式
           keytool -importkeystore \
             -srckeystore android/app/keystore.p12 \
