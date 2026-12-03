@@ -1,0 +1,23 @@
+
+// ===== 14.9 release 签名（由 build-apk.yml 用 awk 插入到 android {} 块内部） =====
+// 注意：本块必须位于 android {} 内部（在 flutter {} 之前）才有效。
+// 插入位置由 awk 在遇到第一行 flutter { 前一行注入。
+def _kp = new Properties()
+def _kpFile = rootProject.file("key.properties")
+if (_kpFile.exists()) {
+    _kp.load(new FileInputStream(_kpFile))
+}
+signingConfigs {
+    release {
+        storeFile file(_kp["storeFile"])
+        storePassword _kp["storePassword"]
+        keyAlias _kp["keyAlias"]
+        keyPassword _kp["keyPassword"]
+    }
+}
+buildTypes {
+    release {
+        signingConfig signingConfigs.release
+    }
+}
+// ===== end 14.9 release 签名 =====

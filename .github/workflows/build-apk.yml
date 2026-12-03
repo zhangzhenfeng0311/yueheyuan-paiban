@@ -40,13 +40,24 @@ jobs:
         # 用带权限的清单覆盖默认清单（相机、相册、网络）
         run: cp config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 
-      - name: 给 flutter 生成的 build.gradle 追加 release 签名（读 config 文件追加，YAML 不含 Groovy 块）
-        # flutter create 已生成标准 build.gradle。签名 Groovy 块放在 config/build.gradle.append
-        # 单独文件里，YAML 只负责「读文件追加到 build.gradle 末尾」，避免 Groovy 的
-        # if/{} 直接写在 run: | 块里被 GitHub 的 YAML 解析器误判（run#L54 invalid）。
-        # Groovy 同名 signingConfigs/buildTypes 块后声明的与前面合并，追加即生效，
-        # 且避开 AGP 8 移除的 isMinifyEnabled/minSdk-on-BuildType 等旧方法。
-        run: cat config/build.gradle.append >> android/app/build.gradle && echo "---- 追加后的 build.gradle 末尾 ----" && tail -n 25 android/app/build.gradle
+      - name: 给 flutter 生成的 build.gradle 插入 release 签名（awk 在 flutter { 前一行注入，落进 android {} 内部）
+        # flutter create 已生成标准 Groovy build.gradle，android {} 块里已有 defaultConfig / buildTypes
+        # 把 config/build.gradle.insert 的签名 Groovy 块用 awk 注入到「第一行 flutter { 前一行」，
+        # 保证落在 android {} 内部（顶层 signingConfigs 报 "Could not find method signingConfigs()"）。
+        # 避开 AGP 8 移除的 isMinifyEnabled/minSdk-on-BuildType 等旧方法；
+        # Groovy 同名块合并语义：signingConfigs/buildTypes 后声明者与前面合并。
+        run: |
+          set -e
+          awk '
+            /^flutter \{/ && !injected {
+              while ((getline line < "config/build.gradle.insert") > 0) print line
+              injected = 1
+            }
+            { print }
+          ' android/app/build.gradle > android/app/build.gradle.sig
+          mv android/app/build.gradle.sig android/app/build.gradle
+          echo "---- 注入后的 build.gradle（重点看 android {} 内部 + flutter {} 之间的签名块） ----"
+          cat android/app/build.gradle
 
       - name: 静态分析（发现问题只提示、不中断编译）
         continue-on-error: true
