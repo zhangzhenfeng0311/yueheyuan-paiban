@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../constants.dart';
 import '../store.dart';
 import '../models.dart';
+import '../branch/branch_constants.dart';
 import 'perm_chips.dart';
 import 'branch_perm_chips.dart';
 
@@ -20,6 +21,8 @@ class AdminPage extends StatefulWidget {
 class _AdminPageState extends State<AdminPage> {
   int _tab = 0;        // 0=待审核 1=人员管理 2=密码重置 3=工单删除
   int _orderType = 0;  // 0=巡视单 1=内部派工单
+  /// 人员管理的项目筛选：null=全部 / 项目 key / 'community'=社区居委会
+  String? _peopleProject;
 
   @override
   void initState() {
@@ -115,25 +118,74 @@ class _AdminPageState extends State<AdminPage> {
     });
   }
 
-  // ---------- ② 人员管理：删除 + 板块授权 ----------
+  // ---------- ② 人员管理：项目分组 + 删除 + 板块授权 ----------
   Widget _usersTab(BuildContext context, AppStore store) {
-    return ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 14), itemCount: store.users.length, itemBuilder: (c, i) {
-      final u = store.users[i];
-      final self = u.id == store.currentUserId;
-      return _userBox(u, store, subtitle: '${u.approved ? "已审核" : "待审核"} · 手机 ${u.phone.isEmpty ? "—" : u.phone}', extra: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Text('模块权限', style: TextStyle(fontSize: 11, color: Colors.white54)),
-          const Spacer(),
-          self
-              ? const Text('当前账号', style: TextStyle(fontSize: 11, color: Colors.white38))
-              : TextButton(onPressed: () => _ask('user', u.id, u.name), child: const Text('删除人员', style: TextStyle(color: Color(0xFFFF8A80), fontSize: 12))),
+    // 按所选项目/单位过滤人员：null=全部 / 项目 key / 'community'=社区居委会
+    final list = store.users.where((u) {
+      final p = _peopleProject;
+      if (p == null) return true;
+      if (p == 'community') return u.org == 'community';
+      return u.branchProjects.contains(p);
+    }).toList();
+
+    return Column(children: [
+      // 项目筛选标签行：全部 + 6 项目 + 社区居委会
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+        child: Wrap(spacing: 7, runSpacing: 7, children: [
+          _projectFilterChip(null, '全部', store.users.length),
+          ...kBranchProjects.map((p) => _projectFilterChip(
+                p.key, p.name,
+                store.users.where((u) => u.branchProjects.contains(p.key)).length,
+              )),
+          _projectFilterChip('community', '社区居委会', store.users.where((u) => u.org == 'community').length),
         ]),
-        const SizedBox(height: 6),
-        PermChipsGrid(user: u),
-        const SizedBox(height: 8),
-        BranchPermChips(user: u),
-      ]), confirm: _confirmKind == 'user' && _confirmId == u.id ? _confirmBar(context, '删除后 ${u.name} 将无法登录，且不能恢复。确定删除吗？', () { final ok = store.deleteUser(u.id); _cancel(); _toast(ok ? '已删除 ${u.name}' : '系统管理员账号不可删除'); }) : null);
-    });
+      ),
+      Expanded(child: list.isEmpty
+        ? const Center(child: Text('该项目暂无人员', style: TextStyle(color: Colors.white38)))
+        : ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 14), itemCount: list.length, itemBuilder: (c, i) {
+          final u = list[i];
+          final self = u.id == store.currentUserId;
+          // 卡片副标题直接标出所属项目 + 部门（一眼看清是哪个项目哪部门的人）
+          final projText = u.org == 'community'
+              ? '社区居委会'
+              : (u.isAdmin
+                  ? '全项目·管理员'
+                  : (u.branchProjects.isEmpty
+                      ? '悦和园本部'
+                      : u.branchProjects.map(branchProjectName).join('/')));
+          return _userBox(u, store, subtitle: '$projText · ${u.approved ? "已审核" : "待审核"} · 手机 ${u.phone.isEmpty ? "—" : u.phone}', extra: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Text('模块权限', style: TextStyle(fontSize: 11, color: Colors.white54)),
+              const Spacer(),
+              self
+                  ? const Text('当前账号', style: TextStyle(fontSize: 11, color: Colors.white38))
+                  : TextButton(onPressed: () => _ask('user', u.id, u.name), child: const Text('删除人员', style: TextStyle(color: Color(0xFFFF8A80), fontSize: 12))),
+            ]),
+            const SizedBox(height: 6),
+            PermChipsGrid(user: u),
+            const SizedBox(height: 8),
+            BranchPermChips(user: u),
+          ]), confirm: _confirmKind == 'user' && _confirmId == u.id ? _confirmBar(context, '删除后 ${u.name} 将无法登录，且不能恢复。确定删除吗？', () { final ok = store.deleteUser(u.id); _cancel(); _toast(ok ? '已删除 ${u.name}' : '系统管理员账号不可删除'); }) : null);
+        })),
+    ]);
+  }
+
+  /// 项目筛选标签（选中=红底白字，带人数角标）
+  Widget _projectFilterChip(String? key, String label, int count) {
+    final on = _peopleProject == key;
+    return GestureDetector(
+      onTap: () => setState(() => _peopleProject = key),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: on ? const Color(0xFFD4302B).withOpacity(0.25) : const Color(0xFF1A1D24),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: on ? const Color(0xFFD4302B) : Colors.white12),
+        ),
+        child: Text('$label $count', style: TextStyle(fontSize: 11.5, color: on ? Colors.white : Colors.white60)),
+      ),
+    );
   }
 
   Widget _userBox(AppUser u, AppStore store, {required String subtitle, required Widget extra, Widget? confirm}) => Container(
