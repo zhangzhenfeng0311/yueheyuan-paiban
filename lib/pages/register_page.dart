@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../constants.dart';
+import '../branch/branch_constants.dart';
 import '../store.dart';
 
 class RegisterPage extends StatelessWidget {
@@ -25,6 +26,7 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
   final _phone = TextEditingController();
   String? _org;   // community / property
   String? _dept;  // kefu / gongcheng / zhiwei
+  String? _branchProject; // 物业人员所属项目 key（悦和园/汇景苑/景和园/一区/235区/欣和园）
   final Map<String, bool> _perms = {for (final m in kPermModules) m.code: false};
 
   void _submit() {
@@ -32,12 +34,16 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
     if (_pwd.text.trim().isEmpty) return _toast('请设置密码');
     if (_phone.text.trim().isEmpty) return _toast('请填写联系电话');
     if (_org == null) return _toast('请选择所属单位');
-    if (_org == 'property' && _dept == null) return _toast('请选择物业部门');
+    if (_org == 'property') {
+      if (_branchProject == null) return _toast('请选择所属项目');
+      if (_dept == null) return _toast('请选择物业部门');
+    }
     if (!_perms.values.any((v) => v)) return _toast('至少要勾选一个可使用模块');
     final store = context.read<AppStore>();
     final ok = store.register(
       name: _name.text, password: _pwd.text, phone: _phone.text,
       org: _org!, dept: _dept,
+      branchProjects: _org == 'property' ? [_branchProject!] : null,
       permPatrol: _perms[modPatrol] ?? false, permInternal: _perms[modInternal] ?? false,
       perms: Map<String, bool>.from(_perms),
     );
@@ -60,8 +66,12 @@ class _RegisterPageBodyState extends State<RegisterPageBody> {
       const SizedBox(height: 16),
       const Text('所属单位 *', style: TextStyle(fontSize: 13, color: Colors.white70)),
       const SizedBox(height: 8),
-      Row(children: kOrgTypes.map((o) => Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(o.label, textAlign: TextAlign.center)), selected: _org == o.code, onSelected: (_) => setState(() { _org = o.code; _dept = null; }), selectedColor: const Color(0xFFD4302B).withOpacity(0.3))))).toList()),
+      Row(children: kOrgTypes.map((o) => Expanded(child: Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(o.label, textAlign: TextAlign.center)), selected: _org == o.code, onSelected: (_) => setState(() { _org = o.code; _dept = null; _branchProject = null; }), selectedColor: const Color(0xFFD4302B).withOpacity(0.3))))).toList()),
       if (_org == 'property') ...[
+        const SizedBox(height: 16),
+        const Text('所属项目 *', style: TextStyle(fontSize: 13, color: Colors.white70)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: kBranchProjects.map((p) => ChoiceChip(label: Text(p.name), selected: _branchProject == p.key, onSelected: (_) => setState(() => _branchProject = p.key), selectedColor: const Color(0xFFD4302B).withOpacity(0.3))).toList()),
         const SizedBox(height: 16),
         const Text('选择部门 *', style: TextStyle(fontSize: 13, color: Colors.white70)),
         const SizedBox(height: 8),

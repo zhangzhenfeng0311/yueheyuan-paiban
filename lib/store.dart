@@ -755,7 +755,7 @@ class AppStore extends ChangeNotifier {
 
   // ---- 用户操作 ----
   /// 新人注册：进入待审核状态，不自动登录；须系统管理员审核通过后才能使用
-  bool register({required String name, required String password, required String phone, required String org, String? dept, bool permPatrol = true, bool permInternal = true, Map<String, bool>? perms}) {
+  bool register({required String name, required String password, required String phone, required String org, String? dept, List<String>? branchProjects, bool permPatrol = true, bool permInternal = true, Map<String, bool>? perms}) {
     if (users.any((u) => u.name == name.trim())) return false;
     final u = AppUser(
       id: 'u_reg_${DateTime.now().millisecondsSinceEpoch}',
@@ -764,6 +764,7 @@ class AppStore extends ChangeNotifier {
       org: org, role: 'executor',
       permPatrol: permPatrol, permInternal: permInternal,
       perms: perms,
+      branchProjects: branchProjects,
       approved: false,
     );
     users.add(u);
