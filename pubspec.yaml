@@ -16,7 +16,7 @@ dependencies:
   share_plus: ^10.0.2             # 系统分享（导出 Excel）
   excel: ^4.0.6                   # 生成 xlsx 台账 + 读 xlsx
   archive: ^3.6.1                 # 读 xlsx 时的 zip 解包（归一化 WPS 表，规避 excel 包 numFmt bug）
-  intl: ^0.19.0                   # 日期格式化
+  intl: any                   # 跟随 flutter_localizations 固定版本(3.24.5 锁 intl 0.18.1)；显式 ^0.19.0 会致 pub 版本求解失败
   flutter_localizations:
     sdk: flutter                  # 中文 Localizations（日期/时间选择器中文化）
   image_picker: ^1.1.2            # 拍照/选图
