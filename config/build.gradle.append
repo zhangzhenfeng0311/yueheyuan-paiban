@@ -1,0 +1,21 @@
+
+// ===== 14.9 release 签名（由 build-apk.yml 自动追加到 build.gradle 末尾） =====
+def _kp = new Properties()
+def _kpFile = rootProject.file("key.properties")
+if (_kpFile.exists()) {
+    _kp.load(new FileInputStream(_kpFile))
+}
+signingConfigs {
+    release {
+        storeFile file(_kp["storeFile"])
+        storePassword _kp["storePassword"]
+        keyAlias _kp["keyAlias"]
+        keyPassword _kp["keyPassword"]
+    }
+}
+buildTypes {
+    release {
+        signingConfig signingConfigs.release
+    }
+}
+// ===== end 14.9 release 签名 =====
