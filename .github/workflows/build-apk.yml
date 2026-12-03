@@ -120,7 +120,8 @@ jobs:
         run: flutter analyze
 
       - name: 拉取依赖
-        run: flutter pub get
+        # --no-example：不解析 web/ 等其它平台目录（网页版已弃用，避免其残留依赖拉取失败）
+        run: flutter pub get --no-example
 
       - name: 还原 14.9 签名 keystore（与本机 v14.9 同一把 key，保证可覆盖安装）
         # keystore 以 base64 存于 GitHub Secrets（KEYSTORE_BASE64），解包成 keystore.jks
@@ -133,6 +134,9 @@ jobs:
           keyAlias=androiddebugkey
           storeFile=keystore.jks
           EOF
+
+      - name: 清理旧构建产物（避免脏中间态导致 release 编译报错）
+        run: flutter clean
 
       - name: 编译 Release APK（用 14.9 签名）
         run: flutter build apk --release
