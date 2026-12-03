@@ -86,7 +86,6 @@ jobs:
                   versionCode flutterVersionCode.toInteger()
                   versionName flutterVersionName
               }
-
               signingConfigs {
                   release {
                       if (keystoreProperties.getProperty("storeFile") != null) {
@@ -103,8 +102,6 @@ jobs:
                       signingConfig keystoreProperties.getProperty("storeFile") != null
                           ? signingConfigs.release
                           : null
-                      minSdkVersion flutter.minSdkVersion
-                      targetSdkVersion flutter.targetSdkVersion
                       isMinifyEnabled false
                       proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.txt"
                   }
