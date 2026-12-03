@@ -11,6 +11,7 @@ if (_kpFile.exists()) {
 signingConfigs {
     release {
         storeFile file(_kp["storeFile"])
+        storeType "PKCS12"  // 关键：本机 debug.keystore 头部 3082 是 PKCS#12，不是 JKS，必须显式声明
         storePassword _kp["storePassword"]
         keyAlias _kp["keyAlias"]
         keyPassword _kp["keyPassword"]
