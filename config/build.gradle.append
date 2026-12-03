@@ -1,26 +1,26 @@
 
-// ===== 14.9 release 签名（Kotlin DSL，由 build-apk.yml 用 awk 注入到 android {} 内部） =====
-// Flutter 3.24.5 的 flutter create 生成的是 Kotlin DSL 文件（build.gradle.kts），
-// 不是 Groovy。在 Kotlin DSL 里顶层调用 signingConfigs {} 报 "Could not find method"。
-// 正确做法：把 signingConfigs 块挂在 android { } 内部。
-// build-apk.yml 的 awk 在「android 块最后一个 } 之前」注入本块，保证位置正确。
-val _kp = Properties().apply {
-    val _f = rootProject.file("key.properties")
-    if (_f.exists()) load(_f.inputStream())
+// ===== 14.9 release 签名（Groovy DSL，由 build-apk.yml 用 awk 注入到 android {} 块内部） =====
+// 重要：本块必须位于 android {} 内部才有效（顶层调用 signingConfigs 报 "Could not find method"）。
+// build-apk.yml 的 awk 用「数大括号深度」定位 android {} 块的最后一个 }（depth 1→0），
+// 在它前一行注入本块。注入后校验日志会打印整份 build.gradle 确认位置正确。
+def _kp = new Properties()
+def _kpFile = rootProject.file("key.properties")
+if (_kpFile.exists()) {
+    _kp.load(new FileInputStream(_kpFile))
 }
 signingConfigs {
-    create("release") {
-        storeFile = file(_kp["storeFile"])
-        storePassword = _kp["storePassword"].toString()
-        keyAlias = _kp["keyAlias"].toString()
-        keyPassword = _kp["keyPassword"].toString()
+    release {
+        storeFile file(_kp["storeFile"])
+        storePassword _kp["storePassword"]
+        keyAlias _kp["keyAlias"]
+        keyPassword _kp["keyPassword"]
     }
 }
-// buildTypes.release 已由 flutter create 在 android{} 里声明（signingConfig = signingConfigs.debug），
-// 这里用 getByName 覆盖 release 的 signingConfig 为 release：
+// flutter create 已生成 android { buildTypes { release { signingConfig signingConfigs.debug } } }，
+// 这里用 buildTypes 块覆盖 release 的 signingConfig 为 release（Groovy DSL 同名块合并）：
 buildTypes {
-    getByName("release") {
-        signingConfig = signingConfigs.getByName("release")
+    release {
+        signingConfig signingConfigs.release
     }
 }
 // ===== end 14.9 release 签名 =====

@@ -40,25 +40,34 @@ jobs:
         # 用带权限的清单覆盖默认清单（相机、相册、网络）
         run: cp config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 
-      - name: 给 flutter 生成的 build.gradle.kts 注入 release 签名（awk 数大括号定位 android{} 块内部）
-        # 关键：Flutter 3.24.5 的 flutter create 生成的是 Kotlin DSL 文件（build.gradle.kts），
-        # 不是 Groovy！顶层调用 signingConfigs {} 报 "Could not find method signingConfigs()"。
-        # 必须把签名块挂在 android {} 内部。
-        # config/build.gradle.append 已改成 Kotlin DSL 语法（create("release")/getByName）。
-        # awk 用「数大括号深度」定位 android {} 块的最后一个 }（depth 1→0 且之前出现过 ^android），
-        # 在它前一行注入。注入后 cat 整份 build.gradle.kts，下次失败可看日志定位「块到底插在哪」。
+      - name: 给 flutter 生成的 build.gradle 注入 release 签名（awk 数大括号定位 android{} 块内部）
+        # 关键修正：Flutter 3.24.5 的 flutter create 实际生成 Groovy 的 build.gradle（不是 .kts）。
+        # 之前误判为 Kotlin DSL 是因为看到 namespace = "..." 这种命名属性赋值，
+        # 其实 Groovy 也支持（android { namespace = "com.x" } 是 DSL 命名属性赋值）。
+        # config/build.gradle.append 已改回 Groovy 语法（signingConfigs { release { ... } }）。
+        # awk 兼容处理：先检测文件实际名字（.kts / .gradle 二选一），再数大括号深度定位
+        # android { } 块结束行（depth 1→0），在它前一行注入签名块。
         run: |
           set -e
+          # 检测实际 gradle 文件名（兼容 Groovy / Kotlin DSL）
+          if [ -f android/app/build.gradle.kts ]; then
+            GD=android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            GD=android/app/build.gradle
+          else
+            echo "FATAL: android/app 下既没有 build.gradle 也没有 build.gradle.kts"
+            ls -la android/app/
+            exit 1
+          fi
+          echo ">>> 实际 gradle 文件: $GD"
           awk '
             BEGIN { depth = 0; android_open_depth = -1; injected = 0 }
             {
               open_count  = gsub(/\{/, "{")
               close_count = gsub(/\}/, "}")
-              # 在 depth==0 时遇到 ^android { 进入 android 块，记录该层的 depth
               if (depth == 0 && /^android[[:space:]]*\{?/ && open_count > 0) {
                 android_open_depth = 1
               }
-              # 在 android 块内 depth==1 遇到 } 且之前没注入过：在「它前一行」注入
               if (android_open_depth == 1 && depth == 1 && close_count > 0 && !injected) {
                 while ((getline line < "config/build.gradle.append") > 0) print line
                 injected = 1
@@ -66,14 +75,12 @@ jobs:
               depth = depth + open_count - close_count
               print
             }
-          ' android/app/build.gradle.kts > /tmp/build.gradle.kts.sig
-          mv /tmp/build.gradle.kts.sig android/app/build.gradle.kts
-          echo "---- 注入后的 build.gradle.kts（重点看 14.9 release 签名块是否落在 android {} 内部） ----"
-          cat android/app/build.gradle.kts
-          echo "---- 校验：签名块行号 ----"
-          grep -n "14.9 release\|signingConfigs\|buildTypes\|getByName\|create(\"release\")" android/app/build.gradle.kts | head -15
-          echo "---- 校验：签名块必须出现在 android { 之后、} 之前（行号应大于 android 行号且小于 android 块结束行号） ----"
-          grep -n "^android\|14.9 release" android/app/build.gradle.kts
+          ' "$GD" > /tmp/build.gradle.sig
+          mv /tmp/build.gradle.sig "$GD"
+          echo "---- 注入后的 $GD ----"
+          cat "$GD"
+          echo "---- 校验：签名块行号（应在 android { 与 } 之间） ----"
+          grep -n "^android\|14.9 release\|signingConfigs\|buildTypes" "$GD" | head -15
 
       - name: 静态分析（发现问题只提示、不中断编译）
         continue-on-error: true
