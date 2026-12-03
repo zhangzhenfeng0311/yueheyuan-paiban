@@ -40,24 +40,40 @@ jobs:
         # 用带权限的清单覆盖默认清单（相机、相册、网络）
         run: cp config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 
-      - name: 给 flutter 生成的 build.gradle 插入 release 签名（awk 在 flutter { 前一行注入，落进 android {} 内部）
-        # flutter create 已生成标准 Groovy build.gradle，android {} 块里已有 defaultConfig / buildTypes
-        # 把 config/build.gradle.insert 的签名 Groovy 块用 awk 注入到「第一行 flutter { 前一行」，
-        # 保证落在 android {} 内部（顶层 signingConfigs 报 "Could not find method signingConfigs()"）。
-        # 避开 AGP 8 移除的 isMinifyEnabled/minSdk-on-BuildType 等旧方法；
-        # Groovy 同名块合并语义：signingConfigs/buildTypes 后声明者与前面合并。
+      - name: 给 flutter 生成的 build.gradle.kts 注入 release 签名（awk 数大括号定位 android{} 块内部）
+        # 关键：Flutter 3.24.5 的 flutter create 生成的是 Kotlin DSL 文件（build.gradle.kts），
+        # 不是 Groovy！顶层调用 signingConfigs {} 报 "Could not find method signingConfigs()"。
+        # 必须把签名块挂在 android {} 内部。
+        # config/build.gradle.append 已改成 Kotlin DSL 语法（create("release")/getByName）。
+        # awk 用「数大括号深度」定位 android {} 块的最后一个 }（depth 1→0 且之前出现过 ^android），
+        # 在它前一行注入。注入后 cat 整份 build.gradle.kts，下次失败可看日志定位「块到底插在哪」。
         run: |
           set -e
           awk '
-            /^flutter \{/ && !injected {
-              while ((getline line < "config/build.gradle.insert") > 0) print line
-              injected = 1
+            BEGIN { depth = 0; android_open_depth = -1; injected = 0 }
+            {
+              open_count  = gsub(/\{/, "{")
+              close_count = gsub(/\}/, "}")
+              # 在 depth==0 时遇到 ^android { 进入 android 块，记录该层的 depth
+              if (depth == 0 && /^android[[:space:]]*\{?/ && open_count > 0) {
+                android_open_depth = 1
+              }
+              # 在 android 块内 depth==1 遇到 } 且之前没注入过：在「它前一行」注入
+              if (android_open_depth == 1 && depth == 1 && close_count > 0 && !injected) {
+                while ((getline line < "config/build.gradle.append") > 0) print line
+                injected = 1
+              }
+              depth = depth + open_count - close_count
+              print
             }
-            { print }
-          ' android/app/build.gradle > android/app/build.gradle.sig
-          mv android/app/build.gradle.sig android/app/build.gradle
-          echo "---- 注入后的 build.gradle（重点看 android {} 内部 + flutter {} 之间的签名块） ----"
-          cat android/app/build.gradle
+          ' android/app/build.gradle.kts > /tmp/build.gradle.kts.sig
+          mv /tmp/build.gradle.kts.sig android/app/build.gradle.kts
+          echo "---- 注入后的 build.gradle.kts（重点看 14.9 release 签名块是否落在 android {} 内部） ----"
+          cat android/app/build.gradle.kts
+          echo "---- 校验：签名块行号 ----"
+          grep -n "14.9 release\|signingConfigs\|buildTypes\|getByName\|create(\"release\")" android/app/build.gradle.kts | head -15
+          echo "---- 校验：签名块必须出现在 android { 之后、} 之前（行号应大于 android 行号且小于 android 块结束行号） ----"
+          grep -n "^android\|14.9 release" android/app/build.gradle.kts
 
       - name: 静态分析（发现问题只提示、不中断编译）
         continue-on-error: true
