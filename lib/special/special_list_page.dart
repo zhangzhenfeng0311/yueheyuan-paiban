@@ -306,10 +306,12 @@ class _SpecialListPageState extends State<SpecialListPage> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('取消', style: TextStyle(color: Colors.white54))),
-            TextButton(
+            FilledButton(
               onPressed: hit == 0 ? null : () => Navigator.pop(ctx, true),
-              child: Text('导出 $hit 单$selTag',
-                  style: const TextStyle(color: Color(0xFFFFB3AE), fontWeight: FontWeight.w700)),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFD4302B),
+                foregroundColor: Colors.white),
+              child: Text('确定导出 $hit 单'),
             ),
           ],
         );

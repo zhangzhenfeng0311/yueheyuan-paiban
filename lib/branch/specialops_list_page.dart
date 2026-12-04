@@ -408,8 +408,9 @@ class _SpecialOpsListPageState extends State<SpecialOpsListPage> with SingleTick
           ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消', style: TextStyle(color: Colors.white54))),
-            TextButton(onPressed: hit == 0 ? null : () => Navigator.pop(ctx, true),
-              child: Text('导出 $hit 条', style: const TextStyle(color: Color(0xFFFFB3AE), fontWeight: FontWeight.w700))),
+            FilledButton(onPressed: hit == 0 ? null : () => Navigator.pop(ctx, true),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD4302B), foregroundColor: Colors.white),
+              child: Text('确定导出 $hit 条')),
           ],
         );
       }),
