@@ -200,7 +200,9 @@ class MainActivity : FlutterActivity() {
     private fun speakNow(engine: TextToSpeech, text: String) {
         try {
             val params = Bundle().apply {
-                putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+                // 跟随手机「来电、信息、通知」音量（截图里那条滑杆），不再跟媒体/听歌音量。
+                // 之前用 STREAM_MUSIC：用户听歌调小媒体音量 → 工单播报也跟着变小，漏提醒。
+                putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_NOTIFICATION)
                 putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "yhy_${System.currentTimeMillis()}")
             }
             // QUEUE_FLUSH：多条提醒合并成一句话，不排队念旧消息
@@ -216,6 +218,8 @@ class MainActivity : FlutterActivity() {
             lastRingtone?.stop()
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             lastRingtone = RingtoneManager.getRingtone(applicationContext, uri)
+            // 显式走通知音量，避免个别机型跟随媒体音量
+            lastRingtone?.streamType = AudioManager.STREAM_NOTIFICATION
             lastRingtone?.play()
         } catch (_: Exception) {
             // 提示失败不能影响派单数据
