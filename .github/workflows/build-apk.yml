@@ -36,9 +36,19 @@ jobs:
           rm -rf android
           flutter create --org com.yueheyuan --project-name yueheyuan_paiban --platforms=android .
 
-      - name: 写入相机/相册权限清单
-        # 用带权限的清单覆盖默认清单（相机、相册、网络）
-        run: cp config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+      - name: 写入相机/相册权限清单 + 还原自定义 MainActivity
+        # 清单：用带权限的版本覆盖默认（相机、相册、网络、定位、角标）
+        # MainActivity：flutter create 全新生成的是空壳，不含任何 yhy/* MethodChannel。
+        # 地图跳转(yhy/browser)、提示音(yhy/notify)、照片水印(yhy/photo)、
+        # 崩溃日志(yhy/crash)、角标(yhy_msg_badge)全靠 config/MainActivity.kt 注册。
+        # 必须覆盖，否则线上这些功能全部失效（点地图直接抛 MissingPluginException → "打开地图失败"）。
+        run: |
+          set -e
+          cp config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/kotlin/com/yueheyuan/yueheyuan_paiban
+          cp config/MainActivity.kt android/app/src/main/kotlin/com/yueheyuan/yueheyuan_paiban/MainActivity.kt
+          echo "---- 校验：MainActivity 已就位且含地图 channel ----"
+          grep -n "BROWSER_CHANNEL\|yhy/browser\|class MainActivity" android/app/src/main/kotlin/com/yueheyuan/yueheyuan_paiban/MainActivity.kt
 
       - name: 给 flutter 生成的 build.gradle 注入 release 签名（awk 数大括号定位 android{} 块内部）
         # 关键修正：Flutter 3.24.5 的 flutter create 实际生成 Groovy 的 build.gradle（不是 .kts）。
