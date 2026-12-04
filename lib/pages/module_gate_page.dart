@@ -49,7 +49,8 @@ class ModuleGatePage extends StatelessWidget {
     final specialCount = store.specialTickets.where((s) => s.status == stActing || s.status == stSubmitted).length;
     final hazardOpen = store.fireHazards.where((h) => h.isOpen).length;
     final soPendingCount = store.specialOps.where((s) => s.status == soPending).length;
-    final govCount = store.govTickets.length;
+    // 综合治理台账入口已隐藏（模块代码保留，仅首页不显示卡片）
+    // final govCount = store.govTickets.length;
 
     return Scaffold(
       body: PullRefresh(message: '首页数据已刷新', child: CustomScrollView(slivers: [
@@ -262,18 +263,19 @@ class ModuleGatePage extends StatelessWidget {
                 count: soPendingCount, countLabel: '待批复',
                 color: const Color(0xFF8E44AD),
               ),
-              // 综合治理台账：仅超管可见（其他账号 canUse 为 false 自动显示"无权限"）
-              if (me.isSuperAdmin) ...[
-                const SizedBox(height: 14),
-                _moduleCard(
-                  context, store, modGov,
-                  icon: Icons.category_outlined,
-                  title: '综合治理台账',
-                  desc: '画布+工单台账 7 类治理工单向单镜像 · 一键导入 / 全字段 + 照片留痕',
-                  count: govCount, countLabel: '在册治理单',
-                  color: const Color(0xFFC0392B),
-                ),
-              ],
+              // 综合治理台账：入口卡已隐藏（用户未要求该模块，v15.1 误加的空壳）
+              // 模块代码全部保留，将来要用只需取消下面这段注释 + govCount 那行注释。
+              // if (me.isSuperAdmin) ...[
+              //   const SizedBox(height: 14),
+              //   _moduleCard(
+              //     context, store, modGov,
+              //     icon: Icons.category_outlined,
+              //     title: '综合治理台账',
+              //     desc: '画布+工单台账 7 类治理工单向单镜像 · 一键导入 / 全字段 + 照片留痕',
+              //     count: govCount, countLabel: '在册治理单',
+              //     color: const Color(0xFFC0392B),
+              //   ),
+              // ],
             ]),
           ),
         ),
