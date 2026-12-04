@@ -411,8 +411,11 @@ Future<SpecialExportResult> exportSpecialLedger(
       final List<String> row;
       switch (bizType) {
         case specWeiting:
+          // 违停的「违规位置/区域」是普通文本字段，录入时存进 fields['location']，
+          // s.location 只在楼栋联动类型才写入，故这里要回退到 fields，兼容新旧数据。
+          final weitingLoc = s.location.isNotEmpty ? s.location : _f(s, 'location');
           row = [
-            '$line', s.foundDate, s.foundTime, s.location,
+            '$line', s.foundDate, s.foundTime, weitingLoc,
             _f(s, 'plateNumber'), _f(s, 'vehicleType'),
             _f(s, 'violationType').replaceAll(',', '、'),
             _f(s, 'disposeAction'), _actor(s, userName), _f(s, 'actionTime'),
