@@ -196,13 +196,23 @@ class _SpecialDetailPageState extends State<SpecialDetailPage> {
         title: Text('${type?.name ?? '专项'}工单详情'),
         backgroundColor: const Color(0xFF7D1A17),
         actions: [
-          if (me.isAdmin && !closed) IconButton(icon: const Icon(Icons.delete_outline), onPressed: () {
+          // 删除权限：仅超级管理员（张振锋），已闭环工单也只有超管能删
+          if (me.isSuperAdmin) IconButton(icon: const Icon(Icons.delete_outline), onPressed: () {
             showDialog(context: context, builder: (_) => AlertDialog(
               title: const Text('删除这条工单'),
               content: const Text('删除后所有设备同步移除，不可恢复。确定吗？'),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-                TextButton(onPressed: () { store.deleteSpecial(s.id); Navigator.pop(context); Navigator.pop(context); }, child: const Text('删除', style: TextStyle(color: Colors.red))),
+                TextButton(onPressed: () async {
+                  final ok = await store.deleteSpecial(s.id);
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                  if (ok) {
+                    Navigator.pop(context);
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('删除失败：云端未响应，工单已保留，请重试')));
+                  }
+                }, child: const Text('删除', style: TextStyle(color: Colors.red))),
               ],
             ));
           }),
@@ -211,6 +221,23 @@ class _SpecialDetailPageState extends State<SpecialDetailPage> {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          // 已闭环工单：非超管在屏幕上明确提示无权编辑/删除，须联系管理员张振锋
+          if (closed && !me.isSuperAdmin)
+            Container(
+              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFB74D).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFFB74D).withOpacity(0.45)),
+              ),
+              child: const Row(children: [
+                Icon(Icons.lock_outline, size: 18, color: Color(0xFFFFB74D)),
+                SizedBox(width: 8),
+                Expanded(child: Text('该工单已闭环，编辑或删除请联系管理员张振锋',
+                    style: TextStyle(fontSize: 12.5, color: Color(0xFFFFB74D), height: 1.4))),
+              ]),
+            ),
           _card([
             Row(children: [
               Expanded(child: Text(s.title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: Colors.white))),
@@ -329,7 +356,7 @@ class _SpecialDetailPageState extends State<SpecialDetailPage> {
           // 闭环提示 + 保存（小程序：闭环后仅供查阅）
           if (closed)
             _card([
-              _rule('✅ 本工单已闭环（整改完成并保存），仅供查阅。如需更正请在列表中删除后重新登记。', success: true),
+              _rule('✅ 本工单已闭环（整改完成并保存），仅供查阅。如需更正请联系管理员张振锋删除后重新登记。', success: true),
             ])
           else
             Padding(padding: const EdgeInsets.only(bottom: 20), child: Row(

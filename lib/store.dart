@@ -1306,7 +1306,7 @@ class AppStore extends ChangeNotifier {
   /// 删除工单（巡视单）。与派工单一致：先落云端墓碑，再删本地，
   /// 云端不可达时保留本地并报错，杜绝「本机删了、云端还在、下次 pull 又拉回」的假删除。
   Future<bool> deleteTask(String id) async {
-    if (!me.isAdmin) return false;
+    if (!me.isSuperAdmin) return false;
     if (cloudEnabled) {
       final cloudOk = await CloudApi.remove('tasks', id);
       if (!cloudOk) {
@@ -1324,7 +1324,7 @@ class AppStore extends ChangeNotifier {
   /// 顺序：先把墓碑落到云端 → 再删本地。反过来会出现「本机删了、云端没删，
   /// 下次 pull 又把单拉回来」的假删除。云端不可达时保留本地单并明确报错。
   Future<bool> deleteWorkOrder(String id) async {
-    if (!me.isAdmin) return false;
+    if (!me.isSuperAdmin) return false;
     if (cloudEnabled) {
       final cloudOk = await CloudApi.remove('orders', id);
       if (!cloudOk) {
@@ -1393,22 +1393,41 @@ class AppStore extends ChangeNotifier {
     _persist(); notifyListeners();
   }
 
-  void deleteSpecial(String id) {
-    if (!me.isAdmin) return;
+  /// 删除专项工单：仅超级管理员（张振锋）可用。
+  /// 顺序：先落云端墓碑 → 再删本地。云端不可达时保留本地并报错，
+  /// 杜绝「本机删了、云端还在、下次 pull 又拉回」的假删除。
+  Future<bool> deleteSpecial(String id) async {
+    if (!me.isSuperAdmin) return false;
+    if (cloudEnabled) {
+      final cloudOk = await CloudApi.remove('special', id);
+      if (!cloudOk) {
+        cloudStatus = 'offline';
+        notifyListeners();
+        return false;
+      }
+    }
     specialTickets.removeWhere((s) => s.id == id);
-    if (cloudEnabled) CloudApi.remove('special', id);
     _persist(); notifyListeners();
+    return true;
   }
 
-  /// 批量删除：一次确认删多条（对齐小程序「批量删除」）
-  int deleteSpecialBatch(List<String> ids) {
-    if (!me.isAdmin) return 0;
-    final set = ids.toSet();
-    if (set.isEmpty) return 0;
-    specialTickets.removeWhere((s) => set.contains(s.id));
-    if (cloudEnabled) for (final id in ids) CloudApi.remove('special', id);
-    _persist(); notifyListeners();
-    return ids.length;
+  /// 批量删除专项工单：仅超级管理员可用；逐条等云端墓碑确认后再删本地。
+  /// 返回实际删除成功的条数（云端失败的条目保留在本地，提示用户重试）。
+  Future<int> deleteSpecialBatch(List<String> ids) async {
+    if (!me.isSuperAdmin) return 0;
+    if (ids.isEmpty) return 0;
+    int ok = 0;
+    for (final id in ids) {
+      if (cloudEnabled) {
+        final cloudOk = await CloudApi.remove('special', id);
+        if (!cloudOk) continue;
+      }
+      specialTickets.removeWhere((s) => s.id == id);
+      ok++;
+    }
+    if (ok > 0) _persist();
+    notifyListeners();
+    return ok;
   }
 
   // ===== 装修台账·在册房号（导入 Excel）=====
@@ -1527,9 +1546,9 @@ class AppStore extends ChangeNotifier {
     _persist(); notifyListeners();
   }
 
-  /// 删除一条车（管理员，软删墓碑同步）
+  /// 删除一条车（仅超级管理员，软删墓碑同步）
   void deleteVehicle(String plateKey) {
-    if (!me.isAdmin) return;
+    if (!me.isSuperAdmin) return;
     vehicles.removeWhere((v) => v.pk == plateKey);
     if (cloudEnabled) CloudApi.remove('vehicles', plateKey);
     _persist(); notifyListeners();
@@ -1593,9 +1612,9 @@ class AppStore extends ChangeNotifier {
     _persist(); notifyListeners();
   }
 
-  /// 删除一条非机动车台账（管理员，软删墓碑同步）
+  /// 删除一条非机动车台账（仅超级管理员，软删墓碑同步）
   void deleteNonmotor(String pk) {
-    if (!me.isAdmin) return;
+    if (!me.isSuperAdmin) return;
     nonmotorVehicles.removeWhere((v) => v.pk == pk);
     if (cloudEnabled) CloudApi.remove('nonmotorVehicles', pk);
     _persist(); notifyListeners();
@@ -1841,8 +1860,9 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 删除隐患（墓碑同步）
+  /// 删除隐患（仅超级管理员，墓碑同步）
   Future<void> deleteFireHazard(String id) async {
+    if (!me.isSuperAdmin) return;
     fireHazards.removeWhere((h) => h.id == id);
     if (cloudEnabled) await CloudApi.remove('fireHazards', id);
     await _persist();
@@ -2102,8 +2122,9 @@ class AppStore extends ChangeNotifier {
     return true;
   }
 
-  /// 删除（墓碑同步）
+  /// 删除（仅超级管理员，墓碑同步）
   Future<void> deleteSpecialOp(String id) async {
+    if (!me.isSuperAdmin) return;
     specialOps.removeWhere((x) => x.id == id);
     if (cloudEnabled) await CloudApi.remove('specialOps', id);
     await _persist();

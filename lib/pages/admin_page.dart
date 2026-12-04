@@ -74,8 +74,11 @@ class _AdminPageState extends State<AdminPage> {
             _tabBtn(1, '人员管理', store.users.length),
             const SizedBox(width: 6),
             _tabBtn(2, '密码重置', store.pendingResets.length),
-            const SizedBox(width: 6),
-            _tabBtn(3, '工单删除', store.tasks.length + store.workOrders.length),
+            // 工单删除仅超级管理员（张振锋）可见，普通管理员不给入口
+            if (store.me.isSuperAdmin) ...[
+              const SizedBox(width: 6),
+              _tabBtn(3, '工单删除', store.tasks.length + store.workOrders.length),
+            ],
           ]),
         ),
         const SizedBox(height: 12),

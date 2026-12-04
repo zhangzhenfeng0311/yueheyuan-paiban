@@ -120,8 +120,8 @@ class _TaskListPageState extends State<TaskListPage> {
                 style: OutlinedButton.styleFrom(minimumSize: const Size(double.infinity, 42), foregroundColor: const Color(0xFF6EE0AC), side: const BorderSide(color: Color(0xFF1FB573))),
               )),
               const SizedBox(height: 8),
-              if (!me.isAdmin)
-                const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('删除工单仅系统管理员可用', style: TextStyle(fontSize: 11, color: Colors.white38)))
+              if (!me.isSuperAdmin)
+                const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('删除工单仅超级管理员张振锋可用，如需删除请联系管理员', style: TextStyle(fontSize: 11, color: Colors.white38)))
               else if (!_confirmDelete)
                 SizedBox(width: double.infinity, child: OutlinedButton.icon(
                   onPressed: _selected.isEmpty ? null : () => setState(() => _confirmDelete = true),

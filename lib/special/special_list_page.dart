@@ -77,7 +77,19 @@ class _SpecialListPageState extends State<SpecialListPage> {
   // 导出周期（默认本月，可切「全部」或自选起止日期）
   DateTime? _exportStart;
   DateTime? _exportEnd;
-  bool get _canDel => context.read<AppStore>().me.isAdmin;
+  // 工单删除权限：仅超级管理员（张振锋）。普通管理员和执行人一律无权删除。
+  bool get _canDel => context.read<AppStore>().me.isSuperAdmin;
+
+  /// 非超管点击删除时给出明确提示（屏幕必须提示联系管理员张振锋）
+  void _contactAdmin() {
+    showDialog(context: context, builder: (_) => AlertDialog(
+      backgroundColor: const Color(0xFF1A1D24),
+      title: const Text('无权删除工单', style: TextStyle(color: Colors.white, fontSize: 16)),
+      content: const Text('工单删除仅超级管理员可用。如需编辑或删除工单（含已闭环），请联系管理员张振锋。',
+          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5)),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('知道了'))],
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +168,10 @@ class _SpecialListPageState extends State<SpecialListPage> {
                   ));
                 }
               },
-              onDelete: _selMode ? null : () => _confirmDelete([list[i].id]),
+              onDelete: _selMode ? null : () {
+                if (!_canDel) { _contactAdmin(); return; }
+                _confirmDelete([list[i].id]);
+              },
               checked: _selMode && _selected.contains(list[i].id)),
         )),
       ]),
@@ -470,6 +485,7 @@ class _SpecialListPageState extends State<SpecialListPage> {
   /// 删除确认（单条 / 批量共用，对齐小程序 showDelSheet 二次确认）
   void _confirmDelete(List<String> ids) {
     if (ids.isEmpty) return;
+    if (!_canDel) { _contactAdmin(); return; }
     final n = ids.length;
     showDialog(context: context, builder: (_) => AlertDialog(
       backgroundColor: const Color(0xFF1A1D24),
@@ -483,11 +499,15 @@ class _SpecialListPageState extends State<SpecialListPage> {
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('我再想想', style: TextStyle(color: Colors.white54))),
-        TextButton(onPressed: () {
-          context.read<AppStore>().deleteSpecialBatch(ids);
-          if (_selMode) setState(() => _selected.clear());
+        TextButton(onPressed: () async {
+          // 先等云端墓碑写成功，store 才会删本地；失败时工单仍在，明确提示重试
+          final okN = await context.read<AppStore>().deleteSpecialBatch(ids);
+          if (!mounted) return;
+          if (_selMode && okN > 0) setState(() => _selected.clear());
           Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已删除 $n 条工单')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+            okN == n ? '已删除 $okN 条工单（云端同步完成）'
+                     : '成功删除 $okN 条，${n - okN} 条云端未响应、工单已保留，请重试')));
         }, child: const Text('确认删除', style: TextStyle(color: Color(0xFFE85C5C), fontWeight: FontWeight.w700))),
       ],
     ));
