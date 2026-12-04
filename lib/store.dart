@@ -1256,7 +1256,7 @@ class AppStore extends ChangeNotifier {
     } else {
       final removedId = users[i].id;
       users.removeAt(i);
-      if (cloudEnabled) CloudApi.remove('users', removedId);
+      if (cloudEnabled) CloudApi.remove('users', removedId, callerId: currentUserId);
     }
     _persist(); notifyListeners();
     refreshPendingApprovals();
@@ -1268,7 +1268,7 @@ class AppStore extends ChangeNotifier {
     final u = userById(id);
     if (u == null || u.isAdmin) return false;
     users.removeWhere((x) => x.id == id);
-    if (cloudEnabled) CloudApi.remove('users', id);
+    if (cloudEnabled) CloudApi.remove('users', id, callerId: currentUserId);
     _persist(); notifyListeners();
     return true;
   }
@@ -1308,7 +1308,7 @@ class AppStore extends ChangeNotifier {
   Future<bool> deleteTask(String id) async {
     if (!me.isSuperAdmin) return false;
     if (cloudEnabled) {
-      final cloudOk = await CloudApi.remove('tasks', id);
+      final cloudOk = await CloudApi.remove('tasks', id, callerId: currentUserId);
       if (!cloudOk) {
         cloudStatus = 'offline';
         notifyListeners();
@@ -1326,7 +1326,7 @@ class AppStore extends ChangeNotifier {
   Future<bool> deleteWorkOrder(String id) async {
     if (!me.isSuperAdmin) return false;
     if (cloudEnabled) {
-      final cloudOk = await CloudApi.remove('orders', id);
+      final cloudOk = await CloudApi.remove('orders', id, callerId: currentUserId);
       if (!cloudOk) {
         cloudStatus = 'offline';
         notifyListeners();
@@ -1399,7 +1399,7 @@ class AppStore extends ChangeNotifier {
   Future<bool> deleteSpecial(String id) async {
     if (!me.isSuperAdmin) return false;
     if (cloudEnabled) {
-      final cloudOk = await CloudApi.remove('special', id);
+      final cloudOk = await CloudApi.remove('special', id, callerId: currentUserId);
       if (!cloudOk) {
         cloudStatus = 'offline';
         notifyListeners();
@@ -1419,7 +1419,7 @@ class AppStore extends ChangeNotifier {
     int ok = 0;
     for (final id in ids) {
       if (cloudEnabled) {
-        final cloudOk = await CloudApi.remove('special', id);
+        final cloudOk = await CloudApi.remove('special', id, callerId: currentUserId);
         if (!cloudOk) continue;
       }
       specialTickets.removeWhere((s) => s.id == id);
@@ -1475,7 +1475,7 @@ class AppStore extends ChangeNotifier {
   void deleteRenoLedger(String roomNorm) {
     if (!me.isAdmin) return;
     renoLedger.removeWhere((r) => r.roomNorm == roomNorm);
-    if (cloudEnabled) CloudApi.remove('renoLedger', roomNorm);
+    if (cloudEnabled) CloudApi.remove('renoLedger', roomNorm, callerId: currentUserId);
     _persist(); notifyListeners();
   }
 
@@ -1550,7 +1550,7 @@ class AppStore extends ChangeNotifier {
   void deleteVehicle(String plateKey) {
     if (!me.isSuperAdmin) return;
     vehicles.removeWhere((v) => v.pk == plateKey);
-    if (cloudEnabled) CloudApi.remove('vehicles', plateKey);
+    if (cloudEnabled) CloudApi.remove('vehicles', plateKey, callerId: currentUserId);
     _persist(); notifyListeners();
   }
 
@@ -1616,7 +1616,7 @@ class AppStore extends ChangeNotifier {
   void deleteNonmotor(String pk) {
     if (!me.isSuperAdmin) return;
     nonmotorVehicles.removeWhere((v) => v.pk == pk);
-    if (cloudEnabled) CloudApi.remove('nonmotorVehicles', pk);
+    if (cloudEnabled) CloudApi.remove('nonmotorVehicles', pk, callerId: currentUserId);
     _persist(); notifyListeners();
   }
 
@@ -1864,7 +1864,7 @@ class AppStore extends ChangeNotifier {
   Future<void> deleteFireHazard(String id) async {
     if (!me.isSuperAdmin) return;
     fireHazards.removeWhere((h) => h.id == id);
-    if (cloudEnabled) await CloudApi.remove('fireHazards', id);
+    if (cloudEnabled) await CloudApi.remove('fireHazards', id, callerId: currentUserId);
     await _persist();
     notifyListeners();
   }
@@ -1907,7 +1907,7 @@ class AppStore extends ChangeNotifier {
   /// 删除工程项目（墓碑同步）
   Future<void> deleteEnvItem(String id) async {
     envItems.removeWhere((x) => x.id == id);
-    if (cloudEnabled) await CloudApi.remove('envItems', id);
+    if (cloudEnabled) await CloudApi.remove('envItems', id, callerId: currentUserId);
     await _persist(); notifyListeners();
   }
 
@@ -1946,7 +1946,7 @@ class AppStore extends ChangeNotifier {
   /// 删除工程合同（墓碑同步）
   Future<void> deleteEnvContract(String id) async {
     envContracts.removeWhere((x) => x.id == id);
-    if (cloudEnabled) await CloudApi.remove('envContracts', id);
+    if (cloudEnabled) await CloudApi.remove('envContracts', id, callerId: currentUserId);
     await _persist(); notifyListeners();
   }
 
@@ -2126,7 +2126,7 @@ class AppStore extends ChangeNotifier {
   Future<void> deleteSpecialOp(String id) async {
     if (!me.isSuperAdmin) return;
     specialOps.removeWhere((x) => x.id == id);
-    if (cloudEnabled) await CloudApi.remove('specialOps', id);
+    if (cloudEnabled) await CloudApi.remove('specialOps', id, callerId: currentUserId);
     await _persist();
     notifyListeners();
   }

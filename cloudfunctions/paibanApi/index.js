@@ -472,6 +472,22 @@ exports.main = async (event) => {
     if (action === 'remove') {
       const kind = body.kind, id = body.id;
       if (!TABLE[kind] || !id) return fail('参数错误：kind / id 必填', 'BAD_PARAM');
+      // 工单/台账删除：服务端硬校验仅超级管理员（张振锋）可删。
+      // 旧版本 App 即使绕过界面直接调本接口，普通管理员/执行人也会被拒绝，
+      // 从云端杜绝「别人删单」和「删完又被旧设备补推复活」。
+      const TICKET_KINDS = ['tasks', 'orders', 'special', 'specialOps', 'fireHazards', 'vehicles', 'nonmotorVehicles'];
+      if (TICKET_KINDS.includes(kind)) {
+        const callerId = String(body.callerId || '').trim();
+        if (!callerId) return fail('缺少 callerId，删除被拒绝', 'NO_CALLER');
+        let caller = null;
+        try {
+          const r = await db.from('app_users').select('id,role,deleted').eq('id', callerId).range(0, 1);
+          caller = (r.data || [])[0] || null;
+        } catch (e) { return fail('身份校验失败: ' + (e && e.message || e), 'AUTH_ERR'); }
+        const isSuper = caller && !caller.deleted &&
+          (callerId === 'manager' || String(caller.role || '') === 'superadmin');
+        if (!isSuper) return fail('无权删除工单（仅超级管理员张振锋）', 'FORBIDDEN');
+      }
       const { error } = await db.from(TABLE[kind]).update({ deleted: true, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) throw new Error('删除失败: ' + (error.message || JSON.stringify(error)));
       return ok({ kind, id });

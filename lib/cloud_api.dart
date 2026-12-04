@@ -124,9 +124,11 @@ class CloudApi {
     return d != null;
   }
 
-  /// 软删除单条
-  static Future<bool> remove(String kind, String id) async {
-    final d = await _call({'action': 'remove', 'kind': kind, 'id': id});
+  /// 软删除单条（callerId 供云函数校验：工单/台账删除仅超级管理员）
+  static Future<bool> remove(String kind, String id, {String? callerId}) async {
+    final body = <String, dynamic>{'action': 'remove', 'kind': kind, 'id': id};
+    if (callerId != null && callerId.isNotEmpty) body['callerId'] = callerId;
+    final d = await _call(body);
     return d != null;
   }
 
