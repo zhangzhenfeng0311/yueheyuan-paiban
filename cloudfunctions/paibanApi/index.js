@@ -1003,6 +1003,118 @@ exports.main = async (event) => {
       return ok({ id, deleted: true });
     }
 
+    // ===== govSyncExport：App 作为唯一数据源，供两网站（画布/工单台账）每12h 主动拉取 =====
+    // 数据源：PG special_tickets（专项治理台账，7 类定制表单实际使用的表）。
+    // 2026-12-07 补齐：此前该 action 从未实现，导致两网站拉取一律「未知 action」，
+    // 综合治理模块看不到 App 端录入的工单（日常堆物 22 条等）。
+    // 只做只读导出，不写任何数据；token 校验，与两网站拉取函数约定一致。
+    if (action === 'govSyncExport') {
+      const token = String(body.token || '').trim();
+      if (token !== 'yhy-app-gov-export-2026') return fail('导出令牌无效', 'BAD_TOKEN');
+
+      // App status -> 网站中文状态（与小程序 STATUS_LABEL 对齐）
+      const STATUS_LABEL = {
+        acting: '待处置', submitted: '已处置', closed: '已闭环', rejected: '整改中',
+      };
+      // App bizType -> 网站 biz（两侧 GOV_PULL_BIZ 使用同一套键）
+      const BIZ_KEYS = ['dongwu', 'fz', 'qunzufang', 'weiting', 'weijian', 'renovation', 'riwp'];
+
+      const rows = await fetchAll('special');
+      const all = rows.filter(r => !r.deleted).map(r => fromRow('special', r));
+      // 只导出网站认识的 7 类，按创建时间倒序（稳定分页）
+      const scoped = all
+        .filter(t => BIZ_KEYS.indexOf(t.bizType) >= 0)
+        .sort((a, b) => String(b.created || '').localeCompare(String(a.created || '')));
+
+      // 每条工单转成网站期待的记录 + 收集需要解析的 cimg id
+      const imgSet = new Set();
+      const list = scoped.map(t => {
+        const fields = (t.fields && typeof t.fields === 'object') ? t.fields : {};
+        const stage = (t.stagePhotos && typeof t.stagePhotos === 'object') ? t.stagePhotos : {};
+        const photoUrls = {};
+        const addGroup = (key, arr) => {
+          if (!Array.isArray(arr) || !arr.length) return;
+          const urls = arr.map(u => {
+            if (typeof u !== 'string') return (u && u.url) || '';
+            if (u.indexOf(CIMG) === 0) imgSet.add(imgId(u));
+            return u;
+          }).filter(Boolean);
+          if (urls.length) photoUrls[key] = urls;
+        };
+        addGroup('beforePhotos', t.photoPaths || stage.before);
+        addGroup('afterPhotos', stage.after || t.resultPhotos);
+        addGroup('reviewPhotos', stage.review);
+        addGroup('enforcementPhotos', stage.enforce);
+        addGroup('pingAnBanPhotos', stage.pinganban || []);
+
+        const loc = t.location || fields.location || '';
+        return {
+          id: t.id,
+          biz: t.bizType,
+          status: STATUS_LABEL[t.status] || t.status || '',
+          ticketNo: t.ticketNo || t.id,
+          title: t.title || '',
+          building: fields.building || '',
+          unit: fields.unit || '',
+          owner: fields.ownerName || fields.owner || '',
+          detail: fields.pileDesc || fields.description || fields.situation || fields.violation || fields.vehicleDesc || '',
+          deadline: t.deadline || fields.deadline || '',
+          assigneeName: t.assigneeName || fields.actor || '',
+          importedAt: t.created || '',
+          createdAt: t.created || '',
+          bizFields: fields,
+          photoUrls: photoUrls,
+        };
+      });
+
+      // 解析照片 dataURL（cimg -> data:image/jpeg;base64）
+      let photoMap = {};
+      try { photoMap = await resolveUrls(imgSet); } catch (e) { console.warn('[govSyncExport] 照片解析失败:', e && e.message || e); }
+
+      // 按字节分页：每页 payload ≤3.5MB，避免网关 6MB 上限。
+      // 单页过大时优先缩减照片映射（跳过 >3MB 的巨型 dataURL），保证工单文本不丢。
+      const MAX_BYTES = 3.5 * 1024 * 1024;
+      const byteLen = (s) => Buffer.byteLength(s, 'utf8');
+      const pageOf = (items, map) => JSON.stringify({ list: items, photoMap: map });
+
+      // 先尝试整包一页
+      const full = pageOf(list, photoMap);
+      if (byteLen(full) <= MAX_BYTES) {
+        return ok({ list, photoMap, page: 0, pageCount: 1, total: list.length });
+      }
+
+      // 超限时：先剔除巨型 dataURL 的映射项（工单仍带 cimg 引用，网站端 photoMap 查不到会显示空，但正文完整）
+      const slimMap = {};
+      for (const k of Object.keys(photoMap)) {
+        if (byteLen(photoMap[k]) <= 3 * 1024 * 1024) slimMap[k] = photoMap[k];
+      }
+      const slim = pageOf(list, slimMap);
+      if (byteLen(slim) <= MAX_BYTES) {
+        return ok({ list, photoMap: slimMap, page: 0, pageCount: 1, total: list.length });
+      }
+
+      // 仍超限：按工单分批，每页携带该页工单用到的照片映射
+      const pages = [];
+      let buf = [], bufMap = {}, bufBytes = 0;
+      for (const item of list) {
+        const usedIds = new Set();
+        Object.keys(item.photoUrls || {}).forEach(k => (item.photoUrls[k] || []).forEach(u => { if (typeof u === 'string' && u.indexOf(CIMG) === 0) usedIds.add(u); }));
+        const localMap = {};
+        for (const u of usedIds) if (slimMap[u]) localMap[u] = slimMap[u];
+        const piece = pageOf([item], localMap);
+        const pieceBytes = byteLen(piece);
+        if (buf.length && bufBytes + pieceBytes > MAX_BYTES) {
+          pages.push({ list: buf, photoMap: bufMap });
+          buf = []; bufMap = {}; bufBytes = 0;
+        }
+        buf.push(item); Object.assign(bufMap, localMap); bufBytes += pieceBytes;
+      }
+      if (buf.length) pages.push({ list: buf, photoMap: bufMap });
+      const page = Math.max(0, Math.min(Number(body.page) || 0, pages.length - 1));
+      const p = pages[page] || { list: [], photoMap: {} };
+      return ok({ list: p.list, photoMap: p.photoMap, page, pageCount: pages.length, total: list.length });
+    }
+
     return fail('未知 action: ' + action, 'BAD_ACTION');
   } catch (e) {
     console.error('[paibanApi] 失败:', e && e.stack || e);
