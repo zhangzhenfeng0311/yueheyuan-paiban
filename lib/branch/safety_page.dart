@@ -17,6 +17,7 @@ import 'fire_hazard_detail_page.dart';
 import 'fire_hazard_export.dart';
 import 'pdf_preview_page.dart';
 import 'branch_home_page.dart' show FireCheckFormPage;
+import 'commercial_fire_check_page.dart' show CommercialFireCheckPage;
 class SafetyPage extends StatefulWidget {
   final String project;
   final String viewMonth;
@@ -493,7 +494,12 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
           } else if (locked) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('本年度已完成，本月无需再填')));
           } else {
-            Navigator.push(context, MaterialPageRoute(builder: (_) => FireCheckFormPage(project: _project, month: _monthOf(DateTime.now()), cat: cat, item: it)));
+            // C4 商业消防安全检查 → 4 项逐项拍照专用页；其余走通用打卡页
+            if (it.code == 'C4') {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => CommercialFireCheckPage(project: _project, month: _monthOf(DateTime.now()))));
+            } else {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => FireCheckFormPage(project: _project, month: _monthOf(DateTime.now()), cat: cat, item: it)));
+            }
           }
         },
         onLongPress: (isDone || hasOpen) ? () => _showCheckDetail(rec, it, cat, openHazards: openHazards) : null,
@@ -554,7 +560,22 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
           _info('完成时间', _fmtIso(rec.doneAt)),
           _info('执行人', rec.byName.isEmpty ? store.userName(rec.byId) : rec.byName),
           if (rec.area.isNotEmpty) _info('检查部位', rec.area),
-          if (rec.note.isNotEmpty) _info('备注', rec.note),
+          // C4 商业消防检查：把 4 项结论逐条列清楚（水印照片仍在下方现场照片区）
+          if (it.code == 'C4' && rec.note.isNotEmpty) ...[
+            const Text('4 项检查结论', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            const SizedBox(height: 7),
+            ...rec.note.replaceFirst('【商业消防安全检查·4项】', '').split('；').where((s) => s.trim().isNotEmpty).map((line) => Padding(
+              padding: const EdgeInsets.only(bottom: 6, left: 2),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(line.contains('异常') ? Icons.error_outline : Icons.check_circle_outline,
+                    size: 14, color: line.contains('异常') ? const Color(0xFFFF8A80) : const Color(0xFF6EE0AC)),
+                const SizedBox(width: 6),
+                Expanded(child: Text(line, style: TextStyle(fontSize: 11.5, color: line.contains('异常') ? const Color(0xFFFFB3AE) : Colors.white, height: 1.4))),
+              ]),
+            )),
+            const SizedBox(height: 6),
+          ] else if (rec.note.isNotEmpty)
+            _info('备注', rec.note),
           if (rec.hasIssue) _info('发现问题', rec.issueDesc),
           const SizedBox(height: 10),
           if (rec.photos.isNotEmpty) ...[
