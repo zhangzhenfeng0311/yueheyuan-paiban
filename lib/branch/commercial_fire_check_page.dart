@@ -6,10 +6,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models.dart';
 import '../store.dart';
 import '../photo_picker_widget.dart';
 import '../photo_service.dart';
 import 'branch_constants.dart';
+import 'pdf_preview_page.dart';
 
 /// 4 个检查子项（顺序固定，与 note 汇总、照片水印一一对应）
 const List<String> kCommercialFireItems = [
@@ -37,15 +39,63 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
   // 每项异常说明
   final List<TextEditingController> _issueCtrls =
       List.generate(kCommercialFireItems.length, (_) => TextEditingController());
+  // PDF 附件（烟道清洗记录等资料）
+  final List<String> _pdfRefs = [];
+  final List<String> _pdfNames = [];
+  // 「发现消防隐患」开关：4 项异常自动汇总为一条描述，也可手动开并补充
+  bool _hasIssue = false;
+  final _extraIssue = TextEditingController();
+  String _risk = 'mid';
+  AppUser? _assignee;
   bool _saving = false;
 
   @override
   void dispose() {
     _area.dispose();
+    _extraIssue.dispose();
     for (final c in _issueCtrls) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// 选 PDF 附件（烟道清洗记录等资料），上传云端留痕
+  Future<void> _pickPdf() async {
+    final r = await PhotoService.pickPdf(kind: 'firecheck');
+    if (r == null) return;
+    if (r['error'] != null) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r['error']!), backgroundColor: const Color(0xFFD4302B)));
+      return;
+    }
+    setState(() {
+      _pdfRefs.add(r['ref'] ?? '');
+      _pdfNames.add(r['name'] ?? '附件.pdf');
+    });
+  }
+
+  /// 选整改责任人
+  Future<void> _pickAssignee(BuildContext context, AppStore store) async {
+    final users = store.users.where((u) => u.approved).toList();
+    if (users.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('没有可选责任人，将默认派给你自己')));
+      return;
+    }
+    final picked = await showModalBottomSheet<AppUser>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1D24),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (_) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(padding: EdgeInsets.all(15), child: Text('选择整改责任人', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white))),
+        ...users.map((u) => ListTile(
+          leading: Icon(_assignee?.id == u.id ? Icons.person : Icons.person_outline, color: _assignee?.id == u.id ? const Color(0xFFF0AA2C) : Colors.white54, size: 20),
+          title: Text(u.name, style: const TextStyle(fontSize: 13, color: Colors.white)),
+          subtitle: u.isSuperAdmin ? const Text('超级管理员', style: TextStyle(fontSize: 10.5, color: Color(0xFFFF8A80))) : (u.isAdmin ? const Text('管理员', style: TextStyle(fontSize: 10.5, color: Color(0xFFF0AA2C))) : const Text('员工', style: TextStyle(fontSize: 10.5, color: Colors.white38))),
+          onTap: () => Navigator.pop(context, u),
+        )),
+        const SizedBox(height: 10),
+      ])),
+    );
+    if (picked != null) setState(() => _assignee = picked);
   }
 
   Future<void> _submit() async {
@@ -88,32 +138,46 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
       }
     }
 
-    // 5. 保存打卡记录
-    final hasIssue = issues.isNotEmpty;
+    // 5. 隐患描述：4 项异常 + 手动补充，合并为一条
+    final extra = _extraIssue.text.trim();
+    // 开关开启但既无异常项、也未填补充 → 提示
+    if (_hasIssue && issues.isEmpty && extra.length < 2) {
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已开启「发现消防隐患」，请描述问题或在上方标记异常项')));
+      return;
+    }
+    final allIssues = <String>[...issues];
+    if (extra.isNotEmpty) allIssues.add(extra);
+    final hasIssue = allIssues.isNotEmpty;
+
+    // 6. 保存打卡记录（含 PDF 附件）
     await store.saveFireCheck(
       widget.project, widget.month, code,
       done: true,
       photos: allPhotos,
+      pdfs: _pdfRefs,
+      pdfNames: _pdfNames,
       area: _area.text.trim().isEmpty ? '商业底商' : _area.text.trim(),
       note: noteBuf.toString(),
       hasIssue: hasIssue,
-      issueDesc: issues.join(' / '),
+      issueDesc: allIssues.join(' / '),
     );
 
-    // 6. 异常 → 自动立隐患工单（合并一条，描述列出全部异常项）
+    // 7. 异常 / 开启隐患开关 → 自动立一条隐患工单（不重复立单）
     String no = '';
     if (hasIssue) {
       no = await store.createHazardFromFireCheck(
         project: widget.project,
         checkCode: code,
-        desc: '【商业消防安全检查】${issues.join('；')}',
+        desc: '【商业消防安全检查】${allIssues.join('；')}',
         area: _area.text.trim(),
         photos: allPhotos,
         sourceLabel: 'C · 巡查留痕 · 商业消防安全检查',
-        risk: 'mid',
-        deadlineDays: 7,
-        assigneeId: store.currentUserId,
-        assigneeName: store.me.name,
+        risk: _risk,
+        deadlineDays: hazardDeadlineDays(_risk),
+        assigneeId: _assignee?.id ?? store.currentUserId,
+        assigneeName: _assignee?.name ?? store.me.name,
       );
     }
 
@@ -152,7 +216,7 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
         Row(children: [
           _stateChip(ok: true, selected: ok, onTap: () => setState(() => _ok[i] = true)),
           const SizedBox(width: 8),
-          _stateChip(ok: false, selected: !ok, onTap: () => setState(() => _ok[i] = false)),
+          _stateChip(ok: false, selected: !ok, onTap: () => setState(() { _ok[i] = false; _hasIssue = true; })),
         ]),
         if (!ok) ...[
           const SizedBox(height: 10),
@@ -186,6 +250,23 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
       ]),
     );
   }
+
+  Widget _c4Field(String label, TextEditingController c, String hint, {int max = 1}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          const SizedBox(height: 5),
+          TextField(controller: c, maxLines: max, style: const TextStyle(fontSize: 12.5, color: Colors.white),
+            decoration: InputDecoration(
+              hintText: hint, hintStyle: const TextStyle(fontSize: 11, color: Colors.white30),
+              filled: true, fillColor: const Color(0xFF101218),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: Colors.white12)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: Colors.white12)),
+            )),
+        ]),
+      );
 
   Widget _stateChip({required bool ok, required bool selected, required VoidCallback onTap}) {
     final color = ok ? const Color(0xFF1FB573) : const Color(0xFFD4302B);
@@ -248,6 +329,88 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
           ]),
         ),
         ...List.generate(kCommercialFireItems.length, (i) => _itemCard(context, i, store)),
+        const SizedBox(height: 12),
+        // PDF 附件资料（烟道清洗记录等，≤30MB，上云留痕）
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.picture_as_pdf_outlined, size: 16, color: Color(0xFFE85C5C)),
+            const SizedBox(width: 5),
+            const Text('PDF 附件资料（选填，≤30MB）', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            const Spacer(),
+            GestureDetector(
+              onTap: _pickPdf,
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                decoration: BoxDecoration(color: const Color(0xFFE85C5C).withOpacity(0.14), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFE85C5C))),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.upload_file, size: 14, color: Color(0xFFE85C5C)),
+                  SizedBox(width: 4),
+                  Text('选择 PDF', style: TextStyle(fontSize: 11.5, color: Color(0xFFE85C5C))),
+                ])),
+            ),
+          ]),
+          if (_pdfRefs.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ...List.generate(_pdfRefs.length, (i) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: GestureDetector(
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => PdfPreviewPage(ref: _pdfRefs[i], name: _pdfNames[i]),
+                )),
+                child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(color: const Color(0xFF101218), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white12)),
+                  child: Row(children: [
+                    const Icon(Icons.picture_as_pdf, size: 15, color: Color(0xFFE85C5C)),
+                    const SizedBox(width: 7),
+                    Expanded(child: Text(_pdfNames[i], style: const TextStyle(fontSize: 11.5, color: Colors.white), overflow: TextOverflow.ellipsis)),
+                    GestureDetector(
+                      onTap: () => setState(() { _pdfRefs.removeAt(i); _pdfNames.removeAt(i); }),
+                      child: const Icon(Icons.close, size: 15, color: Colors.white38),
+                    ),
+                  ])),
+              ),
+            )),
+            const Text('点击文件名在线预览（右上角可下载）', style: TextStyle(fontSize: 10, color: Colors.white30)),
+          ],
+        ])),
+        // 发现消防隐患开关（4 项异常会自动带入描述）
+        SwitchListTile(
+          value: _hasIssue,
+          onChanged: (v) => setState(() => _hasIssue = v),
+          activeColor: const Color(0xFFD4302B),
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('发现消防隐患？（开启并提交后自动同步到隐患台账派单）', style: TextStyle(fontSize: 11.5, color: Colors.white)),
+        ),
+        if (_hasIssue) ...[
+          _c4Field('隐患补充说明', _extraIssue, '如 4 项以外另发现的隐患（选填，上方异常项会自动带入）', max: 3),
+          // 整改责任人
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('整改责任人', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            const SizedBox(height: 5),
+            GestureDetector(
+              onTap: () => _pickAssignee(context, store),
+              child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+                decoration: BoxDecoration(color: const Color(0xFF101218), borderRadius: BorderRadius.circular(9), border: Border.all(color: Colors.white12)),
+                child: Row(children: [
+                  Icon(Icons.person_outline, size: 16, color: _assignee == null ? Colors.white38 : const Color(0xFFF0AA2C)),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_assignee?.name ?? '默认派给你自己（点击选择）', style: TextStyle(fontSize: 12.5, color: _assignee == null ? Colors.white38 : Colors.white))),
+                  const Icon(Icons.expand_more, size: 16, color: Colors.white54),
+                ])),
+            ),
+          ])),
+          // 风险等级 / 整改期限
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('风险等级 / 整改期限', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, runSpacing: 8, children: kHazardRisks.map((r) => GestureDetector(
+              onTap: () => setState(() => _risk = r.key),
+              child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                decoration: BoxDecoration(color: _risk == r.key ? const Color(0xFFD4302B).withOpacity(0.18) : const Color(0xFF101218), borderRadius: BorderRadius.circular(9), border: Border.all(color: _risk == r.key ? const Color(0xFFD4302B) : Colors.white12)),
+                child: Text('${r.label} · 限期 ${r.deadline} 天', style: TextStyle(fontSize: 12, color: _risk == r.key ? Colors.white : Colors.white60))),
+            )).toList()),
+          ])),
+        ],
         const SizedBox(height: 6),
         SizedBox(height: 46, child: FilledButton(
           onPressed: _saving ? null : _submit,
