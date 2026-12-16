@@ -137,7 +137,7 @@ class _CommercialMerchantListPageState extends State<CommercialMerchantListPage>
                 builder: (ctx) => AlertDialog(
                   backgroundColor: const Color(0xFF1A1D24),
                   title: const Text('撤销本次检查记录', style: TextStyle(fontSize: 15, color: Colors.white)),
-                  content: Text('确定撤销 $room 在 ${widget.month} 的检查记录吗？\n撤销后本月该户回到「待检查」，可重新检查留痕。',
+                  content: Text('确定撤销 $room 在 ${widget.month} 的检查记录吗？\n撤销后本月该户回到「待检查」，同时该户烟道清洗档案（免检/清洗日期）一并清除，需重新检查录入。',
                       style: const TextStyle(fontSize: 12.5, color: Colors.white70, height: 1.5)),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消', style: TextStyle(color: Colors.white70))),

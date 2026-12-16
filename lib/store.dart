@@ -1700,6 +1700,7 @@ class AppStore extends ChangeNotifier {
 
   /// 撤销打卡（二次确认由页面负责）
   /// 仅超级管理员可撤销检查记录，普通管理员/员工一律拒绝（前端硬校验）
+  /// C4 逐户检查撤销时，同步清空该户烟道清洗档案（跨月免检依据），避免"撤销后仍免检"。
   Future<bool> revokeFireCheck(String id) async {
     if (!me.isSuperAdmin) return false;
     final idx = fireChecklist.indexWhere((r) => r.id == id);
@@ -1712,6 +1713,24 @@ class AppStore extends ChangeNotifier {
     );
     fireChecklist[idx] = r;
     if (cloudEnabled) await CloudApi.upsertOne('fireChecklist', r.toJson());
+
+    // C4 逐户检查：本次检查产生的烟道清洗档案一并清空，回到"待查"
+    const c4p = 'patrol_C4_';
+    if (prev.code.startsWith(c4p) && !prev.code.startsWith('${c4p}flue_')) {
+      final room = prev.code.substring(c4p.length);
+      final flueCode = '${c4p}flue_$room';
+      final fid = '${prev.project}|archive|$flueCode';
+      final fi = fireChecklist.indexWhere((x) => x.id == fid);
+      if (fi >= 0) {
+        final fr = FireCheckRecord(
+          id: fid, project: prev.project, month: 'archive', code: flueCode,
+          done: false, photos: const [], area: prev.area, note: '',
+          hasIssue: false, issueDesc: '', byId: currentUserId, byName: me.name,
+        );
+        fireChecklist[fi] = fr;
+        if (cloudEnabled) await CloudApi.upsertOne('fireChecklist', fr.toJson());
+      }
+    }
     await _persist();
     notifyListeners();
     return true;
