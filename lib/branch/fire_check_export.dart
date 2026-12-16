@@ -129,7 +129,7 @@ Future<FireCheckExportResult> exportFireChecksExcel(
   final dir = await getTemporaryDirectory();
   final now = DateTime.now();
   final date = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
-  final name = '消防履职台账_${branchProjectName(project)}_$month_共${sorted.length}条_含照片_$date.xlsx';
+  final name = '消防履职台账_${branchProjectName(project)}_${month}_共${sorted.length}条_含照片_${date}.xlsx';
   final file = File('${dir.path}/$name');
   await file.writeAsBytes(xlsx);
   await Share.shareXFiles([XFile(file.path)], subject: name);
