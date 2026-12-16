@@ -13,6 +13,7 @@ import 'branch_constants.dart';
 import 'fire_hazard_form_page.dart';
 import 'fire_hazard_detail_page.dart';
 import 'fire_hazard_export.dart';
+import 'fire_check_export.dart';
 import 'pdf_preview_page.dart';
 import 'branch_home_page.dart' show FireCheckFormPage;
 import 'commercial_merchant_list_page.dart' show CommercialMerchantListPage;
@@ -236,6 +237,50 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
     setState(() => _viewMonth = '$y-${mo.toString().padLeft(2, '0')}');
   }
 
+  /// 导出当前查看月份的消防履职台账（A-G 全部检查项，含现场照片）
+  Future<void> _exportDutyMonth(AppStore store) async {
+    final month = _viewMonth;
+    if (_exporting) return;
+    final recs = store.fireChecklist.where((r) =>
+        r.project == _project && r.month == month && r.done).toList();
+    if (recs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('该月暂无检查记录可导出')));
+      return;
+    }
+    setState(() => _exporting = true);
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1D24),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const CircularProgressIndicator(color: Color(0xFFD4302B)),
+          const SizedBox(height: 14),
+          Text('正在整理 $month 消防履职台账与照片…', style: const TextStyle(fontSize: 12.5, color: Colors.white70)),
+        ]),
+      ),
+    );
+    try {
+      final result = await exportFireChecksExcel(
+        recs, project: _project, month: month, userName: store.userName,
+      );
+      if (context.mounted) Navigator.pop(context);
+      if (!context.mounted) return;
+      if (result.ok) {
+        final tail = result.failedCount > 0 ? '，${result.failedCount} 张照片取回失败' : '';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          '已导出 $month · ${result.recordCount} 条（A-G 全类），嵌入 ${result.photoCount} 张照片$tail',
+        )));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('导出失败')));
+      }
+    } catch (e) {
+      if (context.mounted) Navigator.pop(context);
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('导出失败：$e')));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   Widget _dutyTab(AppStore store, DateTime now) {
     final month = _viewMonth;
@@ -344,6 +389,17 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
             isHistory ? '消防打卡 · 历史动作' : '消防打卡 · 本月动作',
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
           )),
+          GestureDetector(
+            onTap: () => _exportDutyMonth(store),
+            child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+              decoration: BoxDecoration(color: const Color(0xFF1FB573).withOpacity(0.14), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF1FB573))),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.file_download_outlined, size: 14, color: Color(0xFF6EE0AC)),
+                SizedBox(width: 4),
+                Text('导出台账', style: TextStyle(fontSize: 11.5, color: Color(0xFF6EE0AC), fontWeight: FontWeight.w600)),
+              ])),
+          ),
+          const SizedBox(width: 8),
           GestureDetector(
             onTap: _pickMonth,
             child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -621,14 +677,16 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
             )),
           ],
           const SizedBox(height: 16),
-          if (store.me.isAdmin)
+          if (store.me.isSuperAdmin)
             SizedBox(width: double.infinity, child: OutlinedButton.icon(
-              onPressed: () {
-                store.revokeFireCheck(rec.id);
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已撤销打卡，可重新提交证据')));
+              onPressed: () async {
+                final ok = await store.revokeFireCheck(rec.id);
+                if (context.mounted) Navigator.pop(context);
+                if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+                  ok ? '已撤销打卡，可重新提交证据' : '仅超级管理员可撤销检查记录',
+                )));
               },
-              icon: const Icon(Icons.undo, size: 16), label: const Text('撤销此次打卡（管理员）'),
+              icon: const Icon(Icons.undo, size: 16), label: const Text('撤销此次打卡（仅超管）'),
               style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE85C5C), side: const BorderSide(color: Color(0xFFE85C5C))),
             )),
         ] else

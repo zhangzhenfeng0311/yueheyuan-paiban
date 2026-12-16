@@ -5,7 +5,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models.dart';
 import '../store.dart';
+import '../photo_image.dart';
+import 'pdf_preview_page.dart';
 import 'commercial_fire_check_page.dart';
 import 'commercial_merchants.dart';
 
@@ -39,10 +42,124 @@ class _CommercialMerchantListPageState extends State<CommercialMerchantListPage>
     return decodeFlueArchive(arch.first.note);
   }
 
-  void _openCheck(String room, String name) {
+  /// 已检查的商户点开看记录详情；未检查才进空白表单
+  void _openCheck(AppStore store, String room, String name) {
+    final recs = store.fireChecklist.where((r) =>
+        r.code == c4CheckCode(room) && r.month == widget.month && r.done).toList();
+    if (recs.isNotEmpty) {
+      _showRecord(store, recs.first, room, name);
+      return;
+    }
     Navigator.push(context, MaterialPageRoute(builder: (_) => CommercialFireCheckPage(
       project: widget.project, month: widget.month, room: room, shopName: name,
     )));
+  }
+
+  String _fmt(String iso) {
+    final t = DateTime.tryParse(iso);
+    if (t == null) return iso;
+    return '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} '
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _info(String k, String v) => Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(width: 72, child: Text(k, style: const TextStyle(fontSize: 11, color: Colors.white54))),
+        Expanded(child: Text(v.isEmpty ? '—' : v, style: const TextStyle(fontSize: 11.5, color: Colors.white, height: 1.4))),
+      ]));
+
+  /// 查看某户本月检查记录（4项结论/照片/PDF/隐患），撤销仅超管可用
+  void _showRecord(AppStore store, FireCheckRecord rec, String room, String name) {
+    final lines = rec.note.replaceFirst('【商业消防安全检查·4项】', '').split('；')
+        .where((s) => s.trim().isNotEmpty).toList();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1A1D24),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (_) => SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.local_fire_department, size: 18, color: Color(0xFFF0AA2C)),
+          const SizedBox(width: 7),
+          Expanded(child: Text('$room · $name', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white))),
+        ]),
+        const SizedBox(height: 12),
+        _info('完成时间', _fmt(rec.doneAt)),
+        _info('检查人', rec.byName.isNotEmpty ? rec.byName : store.userName(rec.byId)),
+        _info('检查部位', rec.area),
+        const SizedBox(height: 4),
+        const Text('4 项检查结论', style: TextStyle(fontSize: 12, color: Colors.white70)),
+        const SizedBox(height: 7),
+        ...lines.map((line) => Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(line.contains('异常') ? Icons.error_outline : Icons.check_circle_outline,
+              size: 14, color: line.contains('异常') ? const Color(0xFFFF8A80) : const Color(0xFF6EE0AC)),
+          const SizedBox(width: 6),
+          Expanded(child: Text(line, style: TextStyle(fontSize: 11.5,
+              color: line.contains('异常') ? const Color(0xFFFFB3AE) : Colors.white, height: 1.4))),
+        ]))),
+        if (rec.hasIssue) ...[
+          const SizedBox(height: 6),
+          _info('发现问题', rec.issueDesc),
+        ],
+        const SizedBox(height: 8),
+        Text('现场照片（${rec.photos.length} 张）', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+        const SizedBox(height: 8),
+        if (rec.photos.isEmpty)
+          const Text('本次检查未附照片', style: TextStyle(fontSize: 11, color: Colors.white38))
+        else
+          Wrap(spacing: 8, runSpacing: 8, children: rec.photos.map((p) => ClipRRect(
+            borderRadius: BorderRadius.circular(8), child: PhotoImage(p, width: 84, height: 84),
+          )).toList()),
+        if (rec.pdfs.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text('PDF 附件资料', style: TextStyle(fontSize: 12, color: Colors.white70)),
+          const SizedBox(height: 8),
+          ...List.generate(rec.pdfs.length, (i) => Padding(padding: const EdgeInsets.only(bottom: 6), child: GestureDetector(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PdfPreviewPage(
+              ref: rec.pdfs[i], name: i < rec.pdfNames.length ? rec.pdfNames[i] : '附件 ${i + 1}.pdf',
+            ))),
+            child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(color: const Color(0xFF101218), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white12)),
+              child: Row(children: [
+                const Icon(Icons.picture_as_pdf, size: 15, color: Color(0xFFE85C5C)),
+                const SizedBox(width: 7),
+                Expanded(child: Text(i < rec.pdfNames.length ? rec.pdfNames[i] : '附件 ${i + 1}.pdf',
+                    style: const TextStyle(fontSize: 11.5, color: Colors.white), overflow: TextOverflow.ellipsis)),
+                const Icon(Icons.visibility, size: 14, color: Colors.white38),
+              ])),
+          ))),
+        ],
+        const SizedBox(height: 18),
+        if (store.me.isSuperAdmin)
+          SizedBox(width: double.infinity, child: OutlinedButton.icon(
+            onPressed: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  backgroundColor: const Color(0xFF1A1D24),
+                  title: const Text('撤销本次检查记录', style: TextStyle(fontSize: 15, color: Colors.white)),
+                  content: Text('确定撤销 $room 在 ${widget.month} 的检查记录吗？\n撤销后本月该户回到「待检查」，可重新检查留痕。',
+                      style: const TextStyle(fontSize: 12.5, color: Colors.white70, height: 1.5)),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消', style: TextStyle(color: Colors.white70))),
+                    FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD4302B)),
+                        onPressed: () => Navigator.pop(ctx, true), child: const Text('确认撤销')),
+                  ],
+                ),
+              );
+              if (confirmed != true || !mounted) return;
+              final ok = await store.revokeFireCheck(rec.id);
+              if (mounted) Navigator.pop(context);
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+                ok ? '已撤销 $room 本月检查记录' : '仅超级管理员可撤销检查记录',
+              )));
+            },
+            icon: const Icon(Icons.undo, size: 16), label: const Text('撤销本次检查记录（仅超管）'),
+            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE85C5C), side: const BorderSide(color: Color(0xFFE85C5C))),
+          ))
+        else
+          const Text('撤销检查记录仅超级管理员可操作', style: TextStyle(fontSize: 10.5, color: Colors.white38)),
+      ]))),
+    );
   }
 
   void _addManual(AppStore store) {
@@ -50,7 +167,7 @@ class _CommercialMerchantListPageState extends State<CommercialMerchantListPage>
     if (name.isEmpty) return;
     _manualCtrl.clear();
     Navigator.pop(context);
-    _openCheck(name, name);
+    _openCheck(store, name, name);
   }
 
   @override
@@ -167,7 +284,7 @@ class _CommercialMerchantListPageState extends State<CommercialMerchantListPage>
                       ],
                     ])),
                     trailing: m.vacant ? null : const Icon(Icons.chevron_right, size: 16, color: Colors.white30),
-                    onTap: m.vacant ? null : () => _openCheck(m.room, m.name),
+                    onTap: m.vacant ? null : () => _openCheck(store, m.room, m.name),
                   ),
                 );
               },

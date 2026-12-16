@@ -1699,9 +1699,11 @@ class AppStore extends ChangeNotifier {
   }
 
   /// 撤销打卡（二次确认由页面负责）
-  Future<void> revokeFireCheck(String id) async {
+  /// 仅超级管理员可撤销检查记录，普通管理员/员工一律拒绝（前端硬校验）
+  Future<bool> revokeFireCheck(String id) async {
+    if (!me.isSuperAdmin) return false;
     final idx = fireChecklist.indexWhere((r) => r.id == id);
-    if (idx < 0) return;
+    if (idx < 0) return false;
     final prev = fireChecklist[idx];
     final r = FireCheckRecord(
       id: prev.id, project: prev.project, month: prev.month, code: prev.code,
@@ -1712,6 +1714,7 @@ class AppStore extends ChangeNotifier {
     if (cloudEnabled) await CloudApi.upsertOne('fireChecklist', r.toJson());
     await _persist();
     notifyListeners();
+    return true;
   }
 
   /// 打卡时开启「发现消防隐患」→ 自动生成隐患工单（照搬小程序 openDispatch 带入 + createHazard）
