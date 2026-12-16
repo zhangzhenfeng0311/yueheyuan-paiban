@@ -1,7 +1,7 @@
 /// 分公司管理 · 安全管理 · 巡查留痕
-/// C4 商业消防安全检查：4 个子项逐项拍照 + 逐项标正常/异常。
-/// 数据仍存一条 fire_checklist（code=patrol_C4），4 组照片顺序合并，
-/// 每张照片水印 note 带子项名；异常项说明汇总进 note，并自动立隐患工单闭环。
+/// C4 商业消防安全检查：按【商户】逐户检查，每户独立一条 fire_checklist 记录。
+/// 4 个子项逐项拍照 + 逐项标正常/异常；烟道清洗项按 3 个月周期，
+/// 录入清洗记录日期后自动顺延 3 个月，期间免检；可标记"不涉及烟道清洗"。
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +11,7 @@ import '../store.dart';
 import '../photo_picker_widget.dart';
 import '../photo_service.dart';
 import 'branch_constants.dart';
+import 'commercial_merchants.dart';
 import 'pdf_preview_page.dart';
 
 /// 4 个检查子项（顺序固定，与 note 汇总、照片水印一一对应）
@@ -20,11 +21,20 @@ const List<String> kCommercialFireItems = [
   '消火栓有无遮挡',
   '烟道清洗记录',
 ];
+const int kFlueItemIndex = 3;
 
 class CommercialFireCheckPage extends StatefulWidget {
   final String project;
   final String month;
-  const CommercialFireCheckPage({super.key, required this.project, required this.month});
+  final String room;      // 房间号，如 9-101；手动商户可为店名
+  final String shopName;  // 店名
+  const CommercialFireCheckPage({
+    super.key,
+    required this.project,
+    required this.month,
+    required this.room,
+    required this.shopName,
+  });
 
   @override
   State<CommercialFireCheckPage> createState() => _CommercialFireCheckPageState();
@@ -42,24 +52,52 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
   // PDF 附件（烟道清洗记录等资料）
   final List<String> _pdfRefs = [];
   final List<String> _pdfNames = [];
-  // 「发现消防隐患」开关：4 项异常自动汇总为一条描述，也可手动开并补充
+  // 「发现消防隐患」开关
   bool _hasIssue = false;
   final _extraIssue = TextEditingController();
   String _risk = 'mid';
   AppUser? _assignee;
   bool _saving = false;
 
+  // 烟道清洗档案（跨月留存）：上次清洗日期 + 是否不涉及
+  late Map<String, dynamic> _flueArch;
+  final _flueDateCtrl = TextEditingController();
+  bool _flueMarkNA = false; // 本次是否新点了"不涉及"
+
+  @override
+  void initState() {
+    super.initState();
+    _area.text = '${widget.room} ${widget.shopName}'.trim();
+    final store = context.read<AppStore>();
+    final code = c4FlueCode(widget.room);
+    final arch = store.fireChecklist.where((r) => r.code == code).toList();
+    // 取最新一条档案
+    if (arch.isNotEmpty) {
+      arch.sort((a, b) => b.doneAt.compareTo(a.doneAt));
+      _flueArch = decodeFlueArchive(arch.first.note);
+    } else {
+      _flueArch = {'cleanDate': '', 'notApplicable': false};
+    }
+    _flueDateCtrl.text = (_flueArch['cleanDate'] as String?) ?? '';
+  }
+
+  bool get _flueNA => (_flueArch['notApplicable'] as bool?) ?? false;
+  String get _flueClean => (_flueArch['cleanDate'] as String?) ?? '';
+  /// 本期烟道是否免检：标记不涉及，或未满 3 个月
+  bool get _flueSkip => _flueNA || (_flueClean.isNotEmpty && !flueDueNow(_flueClean));
+
   @override
   void dispose() {
     _area.dispose();
     _extraIssue.dispose();
+    _flueDateCtrl.dispose();
     for (final c in _issueCtrls) {
       c.dispose();
     }
     super.dispose();
   }
 
-  /// 选 PDF 附件（烟道清洗记录等资料），上传云端留痕
+  /// 选 PDF 附件
   Future<void> _pickPdf() async {
     final r = await PhotoService.pickPdf(kind: 'firecheck');
     if (r == null) return;
@@ -71,6 +109,22 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
       _pdfRefs.add(r['ref'] ?? '');
       _pdfNames.add(r['name'] ?? '附件.pdf');
     });
+  }
+
+  /// 选烟道清洗记录日期
+  Future<void> _pickFlueDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.tryParse(_flueDateCtrl.text) ?? now,
+      firstDate: DateTime(now.year - 3),
+      lastDate: now,
+      helpText: '选择烟道清洗记录日期',
+    );
+    if (picked != null && mounted) {
+      setState(() => _flueDateCtrl.text =
+          '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}');
+    }
   }
 
   /// 选整改责任人
@@ -99,16 +153,24 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
   }
 
   Future<void> _submit() async {
-    // 1. 每项必须拍照
+    // 1. 每项必须拍照（烟道本期免检除外）
     for (var i = 0; i < kCommercialFireItems.length; i++) {
+      if (i == kFlueItemIndex && _flueSkip) continue;
       if (_photos[i].isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('「${kCommercialFireItems[i]}」尚未拍照，请逐项拍照留痕')));
         return;
       }
     }
-    // 2. 异常项必须填说明
+    // 2. 烟道本期需查：必须填清洗记录日期
+    if (iNeedsFlue() && _flueDateCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('请填写/选择烟道清洗记录日期')));
+      return;
+    }
+    // 3. 异常项必须填说明
     for (var i = 0; i < kCommercialFireItems.length; i++) {
+      if (i == kFlueItemIndex && _flueSkip) continue;
       if (!_ok[i] && _issueCtrls[i].text.trim().length < 2) {
         ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('「${kCommercialFireItems[i]}」标记为异常，请填写问题描述')));
@@ -118,29 +180,36 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
 
     setState(() => _saving = true);
     final store = context.read<AppStore>();
-    final code = 'patrol_C4';
+    final code = c4CheckCode(widget.room); // 每户独立：patrol_C4_<房间号>
 
-    // 3. 合并 4 项照片（顺序与子项一致）
+    // 4. 合并 4 项照片
     final allPhotos = <String>[];
     for (final p in _photos) {
       allPhotos.addAll(p);
     }
-    // 4. note 汇总每项结论，可读留痕
-    final noteBuf = StringBuffer('【商业消防安全检查·4项】');
+    // 5. note 汇总每项结论
+    final noteBuf = StringBuffer('【商业消防安全检查·4项】${widget.room} ${widget.shopName}｜');
     final issues = <String>[];
     for (var i = 0; i < kCommercialFireItems.length; i++) {
+      if (i == kFlueItemIndex && _flueNA) {
+        noteBuf.write('4.烟道清洗：不涉及；');
+        continue;
+      }
+      if (i == kFlueItemIndex && _flueClean.isNotEmpty && !flueDueNow(_flueClean)) {
+        noteBuf.write('4.烟道清洗：本期免检（上次 $_flueClean，下次 ${flueNextDueText(_flueClean)}）；');
+        continue;
+      }
       if (_ok[i]) {
         noteBuf.write('${i + 1}.${kCommercialFireItems[i]}：正常；');
       } else {
         final d = _issueCtrls[i].text.trim();
         noteBuf.write('${i + 1}.${kCommercialFireItems[i]}：异常—$d；');
-        issues.add('【${kCommercialFireItems[i]}】$d');
+        issues.add('【${widget.room} ${widget.shopName}·${kCommercialFireItems[i]}】$d');
       }
     }
 
-    // 5. 隐患描述：4 项异常 + 手动补充，合并为一条
+    // 6. 隐患描述合并为一条
     final extra = _extraIssue.text.trim();
-    // 开关开启但既无异常项、也未填补充 → 提示
     if (_hasIssue && issues.isEmpty && extra.length < 2) {
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -151,27 +220,37 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
     if (extra.isNotEmpty) allIssues.add(extra);
     final hasIssue = allIssues.isNotEmpty;
 
-    // 6. 保存打卡记录（含 PDF 附件）
+    // 7. 保存本户本月检查记录
     await store.saveFireCheck(
       widget.project, widget.month, code,
       done: true,
       photos: allPhotos,
       pdfs: _pdfRefs,
       pdfNames: _pdfNames,
-      area: _area.text.trim().isEmpty ? '商业底商' : _area.text.trim(),
+      area: '${widget.room} ${widget.shopName}'.trim(),
       note: noteBuf.toString(),
       hasIssue: hasIssue,
       issueDesc: allIssues.join(' / '),
     );
 
-    // 7. 异常 / 开启隐患开关 → 自动立一条隐患工单（不重复立单）
+    // 8. 保存烟道档案（清洗日期顺延 3 个月 / 不涉及），跨月留存
+    final newClean = iNeedsFlue() ? _flueDateCtrl.text.trim() : _flueClean;
+    final newNA = _flueMarkNA || _flueNA;
+    await store.saveFireCheck(
+      widget.project, 'archive', c4FlueCode(widget.room),
+      done: false,
+      note: encodeFlueArchive(cleanDate: newClean, notApplicable: newNA),
+      area: '${widget.room} ${widget.shopName}'.trim(),
+    );
+
+    // 9. 异常 → 自动立一条隐患工单
     String no = '';
     if (hasIssue) {
       no = await store.createHazardFromFireCheck(
         project: widget.project,
         checkCode: code,
-        desc: '【商业消防安全检查】${allIssues.join('；')}',
-        area: _area.text.trim(),
+        desc: '【商业消防安全检查·${widget.room} ${widget.shopName}】${allIssues.join('；')}',
+        area: '${widget.room} ${widget.shopName}'.trim(),
         photos: allPhotos,
         sourceLabel: 'C · 巡查留痕 · 商业消防安全检查',
         risk: _risk,
@@ -184,13 +263,18 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
     if (mounted) {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        no.isNotEmpty ? '商业消防检查已留痕，异常已入隐患台账（$no）' : '商业消防检查已留痕，4 项证据已上传',
+        no.isNotEmpty ? '${widget.room} 已留痕，异常已入隐患台账（$no）' : '${widget.room} 检查已留痕，证据已上传',
       )));
     }
   }
 
+  /// 本期烟道是否需要检查（要拍照 + 填日期）
+  bool iNeedsFlue() => !_flueNA && (_flueClean.isEmpty || flueDueNow(_flueClean));
+
   Widget _itemCard(BuildContext context, int i, AppStore store) {
     final label = kCommercialFireItems[i];
+    final isFlue = i == kFlueItemIndex;
+    final flueSkip = isFlue && _flueSkip;
     final ok = _ok[i];
     final me = store.me;
     return Container(
@@ -199,54 +283,105 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
       decoration: BoxDecoration(
         color: const Color(0xFF1A1D24),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: ok ? Colors.white10 : const Color(0xFFD4302B).withOpacity(0.6)),
+        border: Border.all(color: flueSkip ? Colors.white10 : (ok ? Colors.white10 : const Color(0xFFD4302B).withOpacity(0.6))),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Container(
             width: 24, height: 24,
-            decoration: BoxDecoration(color: ok ? const Color(0xFF1FB573) : const Color(0xFFD4302B), borderRadius: BorderRadius.circular(7)),
+            decoration: BoxDecoration(color: flueSkip ? Colors.white24 : (ok ? const Color(0xFF1FB573) : const Color(0xFFD4302B)), borderRadius: BorderRadius.circular(7)),
             child: Center(child: Text('${i + 1}', style: const TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w700))),
           ),
           const SizedBox(width: 9),
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white))),
+          Expanded(child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: flueSkip ? Colors.white54 : Colors.white))),
         ]),
         const SizedBox(height: 10),
-        // 正常 / 异常 切换
-        Row(children: [
-          _stateChip(ok: true, selected: ok, onTap: () => setState(() => _ok[i] = true)),
-          const SizedBox(width: 8),
-          _stateChip(ok: false, selected: !ok, onTap: () => setState(() { _ok[i] = false; _hasIssue = true; })),
-        ]),
-        if (!ok) ...[
-          const SizedBox(height: 10),
-          TextField(
-            controller: _issueCtrls[i],
-            maxLines: 2,
-            style: const TextStyle(fontSize: 12, color: Colors.white),
-            decoration: InputDecoration(
-              hintText: '请描述异常情况，如：3层安全指示灯不亮 / 消火栓被杂物遮挡',
-              hintStyle: const TextStyle(fontSize: 11, color: Colors.white30),
-              filled: true, fillColor: const Color(0xFF101218),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: const Color(0xFFD4302B).withOpacity(0.5))),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: const Color(0xFFD4302B).withOpacity(0.5))),
+        if (flueSkip) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            decoration: BoxDecoration(color: const Color(0xFF101218), borderRadius: BorderRadius.circular(9)),
+            child: Row(children: [
+              const Icon(Icons.verified_outlined, size: 16, color: Color(0xFF6EE0AC)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(
+                _flueNA ? '该商户已标记「不涉及烟道清洗」，本期免检' : '本期免检（已满 3 个月周期未到），下次应查 ${flueNextDueText(_flueClean)}',
+                style: const TextStyle(fontSize: 11.5, color: Colors.white70, height: 1.4),
+              )),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: () => setState(() { _flueMarkNA = false; _flueArch = {'cleanDate': _flueClean, 'notApplicable': false}; }),
+            child: const Text('撤销免检，本期照常检查', style: TextStyle(fontSize: 11, color: Color(0xFFF0AA2C), decoration: TextDecoration.underline)),
+          ),
+        ] else ...[
+          Row(children: [
+            _stateChip(ok: true, selected: ok, onTap: () => setState(() => _ok[i] = true)),
+            const SizedBox(width: 8),
+            _stateChip(ok: false, selected: !ok, onTap: () => setState(() { _ok[i] = false; _hasIssue = true; })),
+          ]),
+          if (isFlue) ...[
+            const SizedBox(height: 11),
+            Row(children: [
+              const Icon(Icons.calendar_today_outlined, size: 15, color: Color(0xFFF0AA2C)),
+              const SizedBox(width: 6),
+              const Text('烟道清洗记录日期', style: TextStyle(fontSize: 11.5, color: Colors.white70)),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => setState(() => _flueMarkNA = true),
+                child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(7), border: Border.all(color: Colors.white24)),
+                  child: const Text('不涉及', style: TextStyle(fontSize: 11, color: Colors.white70)),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: _pickFlueDate,
+              child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+                decoration: BoxDecoration(color: const Color(0xFF101218), borderRadius: BorderRadius.circular(9), border: Border.all(color: Colors.white12)),
+                child: Row(children: [
+                  Icon(Icons.event, size: 15, color: _flueDateCtrl.text.isEmpty ? Colors.white38 : const Color(0xFFF0AA2C)),
+                  const SizedBox(width: 8),
+                  Text(_flueDateCtrl.text.isEmpty ? '点击选择清洗记录日期（必填）' : _flueDateCtrl.text,
+                    style: TextStyle(fontSize: 12.5, color: _flueDateCtrl.text.isEmpty ? Colors.white38 : Colors.white)),
+                ])),
             ),
+            const Padding(
+              padding: EdgeInsets.only(top: 5),
+              child: Text('录入后自动顺延 3 个月，期间该户烟道项免检', style: TextStyle(fontSize: 10, color: Colors.white30)),
+            ),
+          ],
+          if (!ok) ...[
+            const SizedBox(height: 10),
+            TextField(
+              controller: _issueCtrls[i],
+              maxLines: 2,
+              style: const TextStyle(fontSize: 12, color: Colors.white),
+              decoration: InputDecoration(
+                hintText: '请描述异常情况，如：3层安全指示灯不亮 / 消火栓被杂物遮挡',
+                hintStyle: const TextStyle(fontSize: 11, color: Colors.white30),
+                filled: true, fillColor: const Color(0xFF101218),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: const Color(0xFFD4302B).withOpacity(0.5))),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: const Color(0xFFD4302B).withOpacity(0.5))),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          PhotoPickerWidget(
+            paths: _photos[i],
+            label: '现场照片（必拍）',
+            kind: 'firecheck',
+            metaBuilder: () => PhotoMeta(
+              project: '悦和园 · 分公司商业消防检查 · ${branchProjectName(widget.project)}',
+              location: '${widget.room} ${widget.shopName}',
+              shooter: me.name,
+              note: 'C4 商业消防安全检查 · ${widget.room} ${widget.shopName} · $label',
+            ),
+            onChanged: (v) => setState(() => _photos[i] = v),
           ),
         ],
-        const SizedBox(height: 10),
-        PhotoPickerWidget(
-          paths: _photos[i],
-          label: '现场照片（必拍）',
-          kind: 'firecheck',
-          metaBuilder: () => PhotoMeta(
-            project: '悦和园 · 分公司商业消防检查 · ${branchProjectName(widget.project)}',
-            location: _area.text.trim().isEmpty ? '商业底商' : _area.text.trim(),
-            shooter: me.name,
-            note: 'C4 商业消防安全检查 · $label',
-          ),
-          onChanged: (v) => setState(() => _photos[i] = v),
-        ),
       ]),
     );
   }
@@ -298,39 +433,20 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
           padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(color: const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFF0AA2C).withOpacity(0.3))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [
-              Icon(Icons.local_fire_department, size: 17, color: Color(0xFFF0AA2C)),
-              SizedBox(width: 7),
-              Text('商业消防安全检查 · 4 项', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+            Row(children: [
+              const Icon(Icons.local_fire_department, size: 17, color: Color(0xFFF0AA2C)),
+              const SizedBox(width: 7),
+              Expanded(child: Text('${widget.room} · ${widget.shopName}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white))),
             ]),
             const SizedBox(height: 8),
-            const Text('4 项须逐项拍照留痕，照片水印自动带检查项、部位、检查人与时间；标记「异常」的项会自动立隐患工单跟踪整改闭环。',
+            const Text('4 项须逐项拍照留痕，水印自动带检查项、商户、部位、检查人与时间；标「异常」自动立隐患工单。烟道清洗每 3 个月查一次，录入日期后自动顺延。',
                 style: TextStyle(fontSize: 11.5, color: Colors.white60, height: 1.5)),
           ]),
         ),
         const SizedBox(height: 14),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('检查部位 / 商户', style: TextStyle(fontSize: 12, color: Colors.white70)),
-            const SizedBox(height: 5),
-            TextField(
-              controller: _area,
-              style: const TextStyle(fontSize: 12.5, color: Colors.white),
-              decoration: InputDecoration(
-                hintText: '如 商业街 3 号底商 / 底商餐饮烟道',
-                hintStyle: const TextStyle(fontSize: 11, color: Colors.white30),
-                filled: true, fillColor: const Color(0xFF101218),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: Colors.white12)),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(9), borderSide: BorderSide(color: Colors.white12)),
-              ),
-            ),
-          ]),
-        ),
         ...List.generate(kCommercialFireItems.length, (i) => _itemCard(context, i, store)),
         const SizedBox(height: 12),
-        // PDF 附件资料（烟道清洗记录等，≤30MB，上云留痕）
+        // PDF 附件资料
         Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Icon(Icons.picture_as_pdf_outlined, size: 16, color: Color(0xFFE85C5C)),
@@ -372,7 +488,7 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
             const Text('点击文件名在线预览（右上角可下载）', style: TextStyle(fontSize: 10, color: Colors.white30)),
           ],
         ])),
-        // 发现消防隐患开关（4 项异常会自动带入描述）
+        // 发现消防隐患开关
         SwitchListTile(
           value: _hasIssue,
           onChanged: (v) => setState(() => _hasIssue = v),
@@ -383,7 +499,6 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
         ),
         if (_hasIssue) ...[
           _c4Field('隐患补充说明', _extraIssue, '如 4 项以外另发现的隐患（选填，上方异常项会自动带入）', max: 3),
-          // 整改责任人
           Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('整改责任人', style: TextStyle(fontSize: 12, color: Colors.white70)),
             const SizedBox(height: 5),
@@ -399,7 +514,6 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
                 ])),
             ),
           ])),
-          // 风险等级 / 整改期限
           Padding(padding: const EdgeInsets.only(bottom: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('风险等级 / 整改期限', style: TextStyle(fontSize: 12, color: Colors.white70)),
             const SizedBox(height: 6),
@@ -415,7 +529,7 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
         SizedBox(height: 46, child: FilledButton(
           onPressed: _saving ? null : _submit,
           style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD4302B)),
-          child: Text(_saving ? '提交中…' : '提交商业消防检查（4 项）', style: const TextStyle(fontSize: 14, color: Colors.white)),
+          child: Text(_saving ? '提交中…' : '提交 ${widget.room} 检查（4 项）', style: const TextStyle(fontSize: 14, color: Colors.white)),
         )),
       ]),
     );

@@ -9,15 +9,14 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../store.dart';
 import '../photo_image.dart';
-import '../photo_picker_widget.dart';
-import '../photo_service.dart';
 import 'branch_constants.dart';
 import 'fire_hazard_form_page.dart';
 import 'fire_hazard_detail_page.dart';
 import 'fire_hazard_export.dart';
 import 'pdf_preview_page.dart';
 import 'branch_home_page.dart' show FireCheckFormPage;
-import 'commercial_fire_check_page.dart' show CommercialFireCheckPage;
+import 'commercial_merchant_list_page.dart' show CommercialMerchantListPage;
+import 'commercial_merchants.dart' show merchantTotal;
 class SafetyPage extends StatefulWidget {
   final String project;
   final String viewMonth;
@@ -255,7 +254,10 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
       for (final it in cat.items) {
         if (freq[it.freq] != true) continue;
         total++;
-        if (byCode.containsKey('${cat.key}_${it.code}')) done++;
+        if (it.code == 'C4') {
+          final d = store.fireChecklist.where((r) => r.project == _project && r.month == month && r.done && r.code.startsWith('patrol_C4_') && !r.code.contains('_flue_')).map((r) => r.code).toSet().length;
+          if (merchantTotal > 0 && d >= merchantTotal) done++;
+        } else if (byCode.containsKey('${cat.key}_${it.code}')) done++;
       }
     }
 
@@ -412,7 +414,13 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
   Widget _categoryCard(FireCheckCategory cat, Map<String, bool> freq, Map<String, FireCheckRecord> byCode, AppStore store, bool Function(FireCheckItem, bool) yearlyLocked) {
     final items = cat.items.where((i) => freq[i.freq] == true).toList();
     if (items.isEmpty) return const SizedBox.shrink();
-    final done = items.where((i) => byCode.containsKey('${cat.key}_${i.code}')).length;
+    final done = items.where((i) {
+      if (i.code == 'C4') {
+        final d = store.fireChecklist.where((r) => r.project == _project && r.month == _viewMonth && r.done && r.code.startsWith('patrol_C4_') && !r.code.contains('_flue_')).map((r) => r.code).toSet().length;
+        return merchantTotal > 0 && d >= merchantTotal;
+      }
+      return byCode.containsKey('${cat.key}_${i.code}');
+    }).length;
     final open = _expanded.contains(cat.key);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -443,12 +451,17 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
   }
 
   Widget _itemRow(FireCheckCategory cat, FireCheckItem it, FireCheckRecord? rec, AppStore store, bool Function(FireCheckItem, bool) yearlyLocked) {
-    final isDone = rec != null;
-    final locked = yearlyLocked(it, isDone);
+    // C4 商业消防检查：改为逐户检查，按本月已查商户数显示进度，点进商户名录页
+    final isC4 = it.code == 'C4';
+    final c4Done = isC4 ? store.fireChecklist.where((r) => r.project == _project && r.month == _viewMonth && r.done && r.code.startsWith('patrol_C4_') && !r.code.contains('_flue_')).map((r) => r.code).toSet().length : 0;
+    final c4Total = merchantTotal;
+    final isDone = isC4 ? (c4Total > 0 && c4Done >= c4Total) : rec != null;
+    final locked = isC4 ? false : yearlyLocked(it, isDone);
     // 有未闭环隐患工单 → 即便已打卡也不能显示绿色✓，工单闭环后才恢复完成态
-    final openHazards = store.fireHazards
-        .where((h) => hasOpenHazardForCheck([h], _project, cat.key, it.code))
-        .toList();
+    // C4 按户存 code=patrol_C4_<房间号>，隐患也按户派单，这里按前缀归集
+    final openHazards = isC4
+        ? store.fireHazards.where((h) => h.project == _project && h.isOpen && h.sourceCode.startsWith('patrol_C4_')).toList()
+        : store.fireHazards.where((h) => hasOpenHazardForCheck([h], _project, cat.key, it.code)).toList();
     final hasOpen = openHazards.isNotEmpty;
     final warn = const Color(0xFFE85C5C);
     final warnText = const Color(0xFFFF8A80);
@@ -470,16 +483,18 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
               : (isDone ? const Icon(Icons.check, size: 15, color: Color(0xFF6EE0AC))
                   : (locked ? const Icon(Icons.lock_outline, size: 13, color: Color(0xFFF0AA2C))
                       : Text(fireFreqText(it.freq), style: const TextStyle(fontSize: 10, color: Colors.white54)))))),
-        title: Text(it.code + ' · ' + it.label, style: TextStyle(
+        title: Text(isC4 ? 'C4 · 商业消防安全检查（逐户）' : (it.code + ' · ' + it.label), style: TextStyle(
           fontSize: 11.5,
           color: hasOpen ? Colors.white : (isDone ? Colors.white70 : (locked ? Colors.white38 : Colors.white)),
           fontWeight: hasOpen ? FontWeight.w600 : (isDone ? FontWeight.w400 : FontWeight.w500),
         )),
         subtitle: Text(
-          hasOpen
-              ? '⚠ 隐患未闭环 ${openHazards.length} 条 · ${isDone ? '完成于 ${_fmtIso(rec.doneAt)}' : '待处理'}'
-              : (isDone ? '完成于 ${_fmtIso(rec.doneAt)} · ${rec.byName}${rec.area.isNotEmpty ? ' · ${rec.area}' : ''}'
-                  : (locked ? '🔒 本年度已完成，本月无需再填' : it.work)),
+          isC4
+              ? (c4Total == 0 ? '本月暂无商户名录，点此添加商户检查' : '本月已查 $c4Done / $c4Total 家 · 点此逐户检查')
+              : (hasOpen
+                  ? '⚠ 隐患未闭环 ${openHazards.length} 条 · ${isDone && rec != null ? '完成于 ${_fmtIso(rec.doneAt)}' : '待处理'}'
+                  : (isDone && rec != null ? '完成于 ${_fmtIso(rec.doneAt)} · ${rec.byName}${rec.area.isNotEmpty ? ' · ${rec.area}' : ''}'
+                      : (locked ? '🔒 本年度已完成，本月无需再填' : it.work))),
           style: TextStyle(fontSize: 10, color: hasOpen ? warnText : (locked ? const Color(0xFFF0AA2C) : Colors.white38)),
           maxLines: 1, overflow: TextOverflow.ellipsis,
         ),
@@ -489,20 +504,20 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
                 ? const Icon(Icons.lock_outline, size: 15, color: Color(0xFFF0AA2C))
                 : (isDone ? const Icon(Icons.chevron_right, size: 16, color: Colors.white30) : const Icon(Icons.add_circle_outline, size: 18, color: Color(0xFFF0AA2C)))),
         onTap: () {
+          // C4 商业消防检查 → 商户名录页（逐户检查 + 烟道周期）
+          if (isC4) {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => CommercialMerchantListPage(project: _project, month: _viewMonth)));
+            return;
+          }
           if (hasOpen || isDone) {
             _showCheckDetail(rec, it, cat, openHazards: openHazards);
           } else if (locked) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('本年度已完成，本月无需再填')));
           } else {
-            // C4 商业消防安全检查 → 4 项逐项拍照专用页；其余走通用打卡页
-            if (it.code == 'C4') {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => CommercialFireCheckPage(project: _project, month: _monthOf(DateTime.now()))));
-            } else {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => FireCheckFormPage(project: _project, month: _monthOf(DateTime.now()), cat: cat, item: it)));
-            }
+            Navigator.push(context, MaterialPageRoute(builder: (_) => FireCheckFormPage(project: _project, month: _monthOf(DateTime.now()), cat: cat, item: it)));
           }
         },
-        onLongPress: (isDone || hasOpen) ? () => _showCheckDetail(rec, it, cat, openHazards: openHazards) : null,
+        onLongPress: (!isC4 && (isDone || hasOpen)) ? () => _showCheckDetail(rec, it, cat, openHazards: openHazards) : null,
       ),
     );
   }
