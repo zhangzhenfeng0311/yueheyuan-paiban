@@ -60,9 +60,10 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
   bool _saving = false;
 
   // 烟道清洗档案（跨月留存）：上次清洗日期 + 是否不涉及
-  late Map<String, dynamic> _flueArch;
+  bool _flueNA = false;         // 档案标记：不涉及烟道清洗（跨月）
+  String _flueClean = '';       // 上次清洗日期
+  bool _flueForceCheck = false; // 本地：本期撤销免检、照常检查（不改历史档案）
   final _flueDateCtrl = TextEditingController();
-  bool _flueMarkNA = false; // 本次是否新点了"不涉及"
 
   @override
   void initState() {
@@ -72,19 +73,41 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
     final code = c4FlueCode(widget.room);
     final arch = store.fireChecklist.where((r) => r.code == code).toList();
     // 取最新一条档案
+    Map<String, dynamic> a = {'cleanDate': '', 'notApplicable': false};
     if (arch.isNotEmpty) {
       arch.sort((a, b) => b.doneAt.compareTo(a.doneAt));
-      _flueArch = decodeFlueArchive(arch.first.note);
-    } else {
-      _flueArch = {'cleanDate': '', 'notApplicable': false};
+      a = decodeFlueArchive(arch.first.note);
     }
-    _flueDateCtrl.text = (_flueArch['cleanDate'] as String?) ?? '';
+    _flueNA = (a['notApplicable'] as bool?) ?? false;
+    _flueClean = (a['cleanDate'] as String?) ?? '';
+    _flueDateCtrl.text = _flueClean;
   }
 
-  bool get _flueNA => (_flueArch['notApplicable'] as bool?) ?? false;
-  String get _flueClean => (_flueArch['cleanDate'] as String?) ?? '';
-  /// 本期烟道是否免检：标记不涉及，或未满 3 个月
-  bool get _flueSkip => _flueNA || (_flueClean.isNotEmpty && !flueDueNow(_flueClean));
+  /// 本期烟道是否免检：本期撤销免检时不跳过；标记不涉及或未满 3 个月则跳过
+  bool get _flueSkip {
+    if (_flueForceCheck) return false;
+    if (_flueNA) return true;
+    return _flueClean.isNotEmpty && !flueDueNow(_flueClean);
+  }
+
+  /// 点「不涉及 / 撤销不涉及」：即时生效并落档案，后续月份自动免检
+  Future<void> _setFlueNotApplicable(bool na) async {
+    final store = context.read<AppStore>();
+    setState(() {
+      _flueNA = na;
+      _flueForceCheck = false;
+    });
+    await store.saveFireCheck(
+      widget.project, 'archive', c4FlueCode(widget.room),
+      done: false,
+      note: encodeFlueArchive(cleanDate: _flueClean, notApplicable: na),
+      area: '${widget.room} ${widget.shopName}'.trim(),
+    );
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+      na ? '${widget.room} 已标记「不涉及烟道清洗」，该户烟道项永久免检'
+         : '${widget.room} 已撤销「不涉及」，烟道清洗按 3 个月周期检查',
+    )));
+  }
 
   @override
   void dispose() {
@@ -195,7 +218,7 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
         noteBuf.write('4.烟道清洗：不涉及；');
         continue;
       }
-      if (i == kFlueItemIndex && _flueClean.isNotEmpty && !flueDueNow(_flueClean)) {
+      if (i == kFlueItemIndex && !_flueForceCheck && _flueClean.isNotEmpty && !flueDueNow(_flueClean)) {
         noteBuf.write('4.烟道清洗：本期免检（上次 $_flueClean，下次 ${flueNextDueText(_flueClean)}）；');
         continue;
       }
@@ -235,7 +258,7 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
 
     // 8. 保存烟道档案（清洗日期顺延 3 个月 / 不涉及），跨月留存
     final newClean = iNeedsFlue() ? _flueDateCtrl.text.trim() : _flueClean;
-    final newNA = _flueMarkNA || _flueNA;
+    final newNA = _flueNA;
     await store.saveFireCheck(
       widget.project, 'archive', c4FlueCode(widget.room),
       done: false,
@@ -269,7 +292,7 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
   }
 
   /// 本期烟道是否需要检查（要拍照 + 填日期）
-  bool iNeedsFlue() => !_flueNA && (_flueClean.isEmpty || flueDueNow(_flueClean));
+  bool iNeedsFlue() => !_flueSkip;
 
   Widget _itemCard(BuildContext context, int i, AppStore store) {
     final label = kCommercialFireItems[i];
@@ -310,10 +333,18 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
             ]),
           ),
           const SizedBox(height: 8),
-          GestureDetector(
-            onTap: () => setState(() { _flueMarkNA = false; _flueArch = {'cleanDate': _flueClean, 'notApplicable': false}; }),
-            child: const Text('撤销免检，本期照常检查', style: TextStyle(fontSize: 11, color: Color(0xFFF0AA2C), decoration: TextDecoration.underline)),
-          ),
+          Wrap(spacing: 16, runSpacing: 6, children: [
+            if (!_flueNA)
+              GestureDetector(
+                onTap: () => setState(() => _flueForceCheck = true),
+                child: const Text('本期照常检查（撤销免检）', style: TextStyle(fontSize: 11, color: Color(0xFFF0AA2C), decoration: TextDecoration.underline)),
+              ),
+            GestureDetector(
+              onTap: () => _setFlueNotApplicable(!_flueNA),
+              child: Text(_flueNA ? '撤销「不涉及」，恢复烟道检查' : '标记「不涉及」，永久免检',
+                style: const TextStyle(fontSize: 11, color: Color(0xFFF0AA2C), decoration: TextDecoration.underline)),
+            ),
+          ]),
         ] else ...[
           Row(children: [
             _stateChip(ok: true, selected: ok, onTap: () => setState(() => _ok[i] = true)),
@@ -328,10 +359,10 @@ class _CommercialFireCheckPageState extends State<CommercialFireCheckPage> {
               const Text('烟道清洗记录日期', style: TextStyle(fontSize: 11.5, color: Colors.white70)),
               const Spacer(),
               GestureDetector(
-                onTap: () => setState(() => _flueMarkNA = true),
+                onTap: () => _setFlueNotApplicable(true),
                 child: Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(7), border: Border.all(color: Colors.white24)),
-                  child: const Text('不涉及', style: TextStyle(fontSize: 11, color: Colors.white70)),
+                  decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.14), borderRadius: BorderRadius.circular(7), border: Border.all(color: const Color(0xFFF0AA2C).withOpacity(0.7))),
+                  child: const Text('不涉及', style: TextStyle(fontSize: 11, color: Color(0xFFF0AA2C))),
                 ),
               ),
             ]),
