@@ -451,16 +451,3 @@ const int colorRedDeep = 0xFF7D1A17;
 const int colorGold = 0xFFF0AA2C;
 const int colorBg = 0xFF101218;
 const int colorPanel = 0xFF1A1D24;
-
-// ============ 秩维标准作业派单状态 ============
-const String zdPending   = 'pending';    // 待执行
-const String zdSubmitted = 'submitted';  // 待验收
-const String zdPassed    = 'passed';     // 已通过
-const String zdReturned  = 'returned';   // 已打回（返回负责人重做）
-
-const Map<String, StatusMeta> kZdStatus = {
-  zdPending:   StatusMeta('待执行', 0xFFE8912C),
-  zdSubmitted: StatusMeta('待验收', 0xFF5AA9F0),
-  zdPassed:    StatusMeta('已通过', 0xFF1FB573),
-  zdReturned:  StatusMeta('已打回', 0xFFD4302B),
-};

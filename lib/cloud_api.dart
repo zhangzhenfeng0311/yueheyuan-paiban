@@ -56,7 +56,6 @@ class CloudApi {
     List<Map<String, dynamic>> passwordResets = const [],
     List<Map<String, dynamic>> envItems = const [],
     List<Map<String, dynamic>> envContracts = const [],
-    List<Map<String, dynamic>> zhiweiDispatches = const [],
   }) =>
       _call({
         'action': 'push',
@@ -65,7 +64,6 @@ class CloudApi {
           'fireChecklist': fireChecklist, 'fireHazards': fireHazards, 'specialOps': specialOps,
           'passwordResets': passwordResets,
           'envItems': envItems, 'envContracts': envContracts,
-          'zhiweiDispatches': zhiweiDispatches,
         },
       });
 
