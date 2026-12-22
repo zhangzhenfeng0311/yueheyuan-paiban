@@ -43,6 +43,8 @@ class AppStore extends ChangeNotifier {
   List<EnvItem> envItems = [];
   /// 分公司环保 · 工程合同台账（按项目分开：履行中/已到期/待续签）
   List<EnvContract> envContracts = [];
+  /// 秩维标准作业派单（二级标准 · 超管派单 → 负责人水印执行 → 超管验收）
+  List<ZhiweiDispatch> zhiweiDispatches = [];
   /// 综合治理台账（超管专属；画布+工单台账 7 类治理工单向单镜像）
   List<GovTicket> govTickets = [];
   /// 综合治理最近一次拉取/导入时间（用于列表页"数据更新于"提示）
@@ -76,6 +78,7 @@ class AppStore extends ChangeNotifier {
   static const String _kPasswordResets = 'yhy_password_resets_v1';
   static const String _kEnvItems = 'yhy_env_items_v1';
   static const String _kEnvContracts = 'yhy_env_contracts_v1';
+  static const String _kZhiweiDispatches = 'yhy_zhiwei_dispatches_v1';
   static const String _kGovTickets = 'yhy_gov_tickets_v1';
   static const String _kGovLastSync = 'yhy_gov_last_sync_v1';
   static const String _kCur = 'yhy_cur_user_v1';
@@ -253,6 +256,13 @@ class AppStore extends ChangeNotifier {
         envContracts = (jsonDecode(ecRaw) as List).map((e) => EnvContract.fromJson(Map<String, dynamic>.from(e))).toList();
       } catch (_) { envContracts = []; }
     }
+    // 秩维标准作业派单（本地缓存，秒开）
+    final zdRaw = sp.getString(_kZhiweiDispatches);
+    if (zdRaw != null) {
+      try {
+        zhiweiDispatches = (jsonDecode(zdRaw) as List).map((e) => ZhiweiDispatch.fromJson(Map<String, dynamic>.from(e))).toList();
+      } catch (_) { zhiweiDispatches = []; }
+    }
     // 综合治理台账（本地缓存，秒开；云端 govList 异步覆盖）
     final govRaw = sp.getString(_kGovTickets);
     if (govRaw != null) {
@@ -384,6 +394,16 @@ class AppStore extends ChangeNotifier {
           fixed++;
         }
       }
+      // 秩维派单执行水印照
+      for (final d in zhiweiDispatches) {
+        final j = d.toJson();
+        final changed = await PhotoRepair.repairJsonPhotos(j, listKeys: const ['photos']);
+        if (changed && await CloudApi.upsertOne('zhiweiDispatches', j)) {
+          final idx = zhiweiDispatches.indexWhere((x) => x.id == d.id);
+          if (idx >= 0) zhiweiDispatches[idx] = ZhiweiDispatch.fromJson(j);
+          fixed++;
+        }
+      }
       if (fixed > 0) {
         await _persistLocalOnly();
         notifyListeners();
@@ -458,6 +478,9 @@ class AppStore extends ChangeNotifier {
       final ecr = await CloudApi.pullTable('envContracts');
       final cec = (ecr?['envContracts'] as List?)?.map((e) => EnvContract.fromJson(Map<String, dynamic>.from(e))).toList();
       if (cec != null) envContracts = cec;
+      // 秩维标准作业派单（独立表，随主 pull 一起返回）
+      final czd = (data['zhiweiDispatches'] as List?)?.map((e) => ZhiweiDispatch.fromJson(Map<String, dynamic>.from(e))).toList();
+      if (czd != null) zhiweiDispatches = czd;
       // 处理云端墓碑：删除本地对应记录
       final del = data['deleted'] as Map<String, dynamic>?;
       if (del != null) {
@@ -465,6 +488,7 @@ class AppStore extends ChangeNotifier {
           if (x is AppUser || x is Task || x is WorkOrder || x is SpecialTicket) return x.id;
           if (x is Vehicle || x is NonmotorVehicle) return x.pk;
           if (x is FireCheckRecord || x is FireHazard) return x.id;
+          if (x is ZhiweiDispatch) return x.id;
           if (x is SpecialOpTicket) return x.id;
           if (x is PasswordResetRequest) return x.id;
           return '';
@@ -487,6 +511,7 @@ class AppStore extends ChangeNotifier {
         tomb(del['passwordResets'] as List?, passwordResets);
         tomb(del['envItems'] as List?, envItems);
         tomb(del['envContracts'] as List?, envContracts);
+        tomb(del['zhiweiDispatches'] as List?, zhiweiDispatches);
       }
       cloudStatus = 'ok';
       _resetSeenIncoming(); // 全量同步后重建基线，历史单不当新单响铃
@@ -560,6 +585,7 @@ class AppStore extends ChangeNotifier {
     await sp.setString(_kPasswordResets, jsonEncode(passwordResets.map((r) => r.toJson()).toList()));
     await sp.setString(_kEnvItems, jsonEncode(envItems.map((i) => i.toJson()).toList()));
     await sp.setString(_kEnvContracts, jsonEncode(envContracts.map((c) => c.toJson()).toList()));
+    await sp.setString(_kZhiweiDispatches, jsonEncode(zhiweiDispatches.map((d) => d.toJson()).toList()));
     await sp.setString(_kGovTickets, jsonEncode(govTickets.map((g) => g.toJson()).toList()));
     await sp.setString(_kGovLastSync, govLastSyncAt);
     await sp.setString(_kCur, currentUserId);
@@ -738,6 +764,7 @@ class AppStore extends ChangeNotifier {
       passwordResets: passwordResets.map((r) => r.toJson()).toList(),
       envItems: envItems.map((i) => i.toJson()).toList(),
       envContracts: envContracts.map((c) => c.toJson()).toList(),
+      zhiweiDispatches: zhiweiDispatches.map((d) => d.toJson()).toList(),
     );
     cloudStatus = r != null ? 'ok' : 'offline';
     notifyListeners();
@@ -1806,6 +1833,122 @@ class AppStore extends ChangeNotifier {
       created++;
     }
     return created;
+  }
+
+  // ============ 秩维标准作业派单（二级标准）============
+  /// 超管派单：可单条或整包下发。非超管一律拒绝（前端硬校验，云端 remove 另有硬校验）。
+  Future<List<ZhiweiDispatch>> createZhiweiDispatch(List<ZhiweiDispatch> rows) async {
+    if (!me.isSuperAdmin || rows.isEmpty) return const [];
+    final now = DateTime.now().toIso8601String();
+    final out = <ZhiweiDispatch>[];
+    for (final r in rows) {
+      final row = ZhiweiDispatch(
+        id: r.id.isEmpty ? 'zd_${now}_${out.length}_${r.assigneeId}_${r.itemKey}' : r.id,
+        project: r.project, itemKey: r.itemKey, itemName: r.itemName,
+        assigneeId: r.assigneeId, assigneeName: r.assigneeName,
+        creatorId: currentUserId, creatorName: me.name,
+        cycle: r.cycle, deadline: r.deadline, createdAt: now, status: zdPending,
+      );
+      zhiweiDispatches.add(row);
+      out.add(row);
+      if (cloudEnabled) await CloudApi.upsertOne('zhiweiDispatches', row.toJson());
+    }
+    await _persist();
+    notifyListeners();
+    return out;
+  }
+
+  /// 负责人提交执行（水印照片 + 说明 + 异常）。仅该单负责人本人可提交。
+  Future<bool> submitZhiweiDispatch(String id, {
+    required List<String> photos, required String note,
+    required bool hasIssue, required String issueDesc,
+  }) async {
+    final idx = zhiweiDispatches.indexWhere((d) => d.id == id);
+    if (idx < 0) return false;
+    final prev = zhiweiDispatches[idx];
+    if (prev.assigneeId != currentUserId) return false; // 只有负责人本人能提交
+    if (!prev.needsAction) return false;
+    String hazardId = prev.hazardId;
+    // 异常 → 自动立隐患工单（复用消防隐患闭环）
+    if (hasIssue && hazardId.isEmpty && cloudEnabled) {
+      final h = await addFireHazard(FireHazard(
+        id: '', project: prev.project,
+        part: '秩维作业', location: prev.itemName,
+        desc: issueDesc.isNotEmpty ? issueDesc : '${prev.itemName}执行中发现异常',
+        risk: 'mid', deadlineDays: 7,
+        deadline: DateTime.now().add(const Duration(days: 7)).toIso8601String().slice(0, 10),
+        assigneeId: prev.assigneeId, assigneeName: prev.assigneeName,
+        photos: photos, status: 'pending', sourceType: 'zhiwei',
+        sourceCode: prev.itemKey, sourceLabel: '秩维标准作业·${prev.itemName}',
+      ));
+      hazardId = h.id;
+    }
+    final row = ZhiweiDispatch(
+      id: prev.id, project: prev.project, itemKey: prev.itemKey, itemName: prev.itemName,
+      assigneeId: prev.assigneeId, assigneeName: prev.assigneeName,
+      creatorId: prev.creatorId, creatorName: prev.creatorName,
+      cycle: prev.cycle, deadline: prev.deadline, createdAt: prev.createdAt,
+      status: zdSubmitted, photos: photos, note: note,
+      hasIssue: hasIssue, issueDesc: issueDesc, hazardId: hazardId,
+      submittedAt: DateTime.now().toIso8601String(), round: prev.round,
+    );
+    zhiweiDispatches[idx] = row;
+    if (cloudEnabled) await CloudApi.upsertOne('zhiweiDispatches', row.toJson());
+    await _persist();
+    notifyListeners();
+    return true;
+  }
+
+  /// 超管验收：通过 / 打回（打回填原因）。通过写 reviewAt/reviewBy。
+  Future<bool> reviewZhiweiDispatch(String id, {required bool pass, String note = ''}) async {
+    if (!me.isSuperAdmin) return false;
+    final idx = zhiweiDispatches.indexWhere((d) => d.id == id);
+    if (idx < 0) return false;
+    final prev = zhiweiDispatches[idx];
+    if (!prev.needsReview) return false;
+    final row = ZhiweiDispatch(
+      id: prev.id, project: prev.project, itemKey: prev.itemKey, itemName: prev.itemName,
+      assigneeId: prev.assigneeId, assigneeName: prev.assigneeName,
+      creatorId: prev.creatorId, creatorName: prev.creatorName,
+      cycle: prev.cycle, deadline: prev.deadline, createdAt: prev.createdAt,
+      status: pass ? zdPassed : zdReturned,
+      photos: prev.photos, note: prev.note, hasIssue: prev.hasIssue,
+      issueDesc: prev.issueDesc, hazardId: prev.hazardId,
+      submittedAt: prev.submittedAt, reviewAt: DateTime.now().toIso8601String(),
+      reviewBy: currentUserId, reviewNote: note,
+      round: pass ? prev.round : prev.round + 1,
+    );
+    zhiweiDispatches[idx] = row;
+    if (cloudEnabled) await CloudApi.upsertOne('zhiweiDispatches', row.toJson());
+    await _persist();
+    notifyListeners();
+    return true;
+  }
+
+  /// 超管批量通过待验收单
+  Future<int> batchPassZhiweiDispatch(List<String> ids) async {
+    if (!me.isSuperAdmin) return 0;
+    int n = 0;
+    for (final id in ids) {
+      if (await reviewZhiweiDispatch(id, pass: true)) n++;
+    }
+    return n;
+  }
+
+  /// 超管撤销派单（软删除，云端硬校验 callerId）
+  Future<bool> removeZhiweiDispatch(String id) async {
+    if (!me.isSuperAdmin) return false;
+    final idx = zhiweiDispatches.indexWhere((d) => d.id == id);
+    if (idx < 0) return false;
+    final row = zhiweiDispatches[idx];
+    if (cloudEnabled) {
+      final ok = await CloudApi.remove('zhiweiDispatches', id, callerId: currentUserId);
+      if (!ok) return false;
+    }
+    zhiweiDispatches.removeAt(idx);
+    await _persist();
+    notifyListeners();
+    return true;
   }
 
   /// 新增隐患派单

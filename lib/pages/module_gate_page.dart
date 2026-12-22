@@ -15,6 +15,7 @@ import '../branch/branch_home_page.dart';
 import '../branch/specialops_list_page.dart';
 import '../branch/specialops_constants.dart';
 import '../branch/specialops_detail_page.dart';
+import '../branch/zhiwei_dispatch_page.dart';
 import '../gov/gov_list_page.dart';
 import '../pull_refresh.dart';
 
@@ -49,6 +50,9 @@ class ModuleGatePage extends StatelessWidget {
     final specialCount = store.specialTickets.where((s) => s.status == stActing || s.status == stSubmitted).length;
     final hazardOpen = store.fireHazards.where((h) => h.isOpen).length;
     final soPendingCount = store.specialOps.where((s) => s.status == soPending).length;
+    // 秩维标准作业：派给我的待办（负责人视角）
+    final zhiweiTodo = store.zhiweiDispatches.where((d) => d.assigneeId == me.id && d.needsAction).length;
+    final isZhiwei = me.dept == 'zhiwei';
     // 综合治理台账入口已隐藏（模块代码保留，仅首页不显示卡片）
     // final govCount = store.govTickets.length;
 
@@ -210,6 +214,34 @@ class ModuleGatePage extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(children: [
+              // 秩维部负责人专属入口：直接进「我的任务」（水印执行 + 验收回执）
+              if (isZhiwei) ...[
+                GestureDetector(
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ZhiweiDispatchPage(
+                    project: me.visibleBranchProjectKeys().isNotEmpty ? me.visibleBranchProjectKeys().first : 'yueheyuan',
+                  ))),
+                  child: Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(color: const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFF1FB573).withOpacity(0.6))),
+                    child: Row(children: [
+                      Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFF1FB573).withOpacity(0.18), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.shield_outlined, color: Color(0xFF1FB573), size: 25)),
+                      const SizedBox(width: 14),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('秩维标准作业 · 我的任务', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+                        const SizedBox(height: 6),
+                        const Text('按二级标准执行 → 水印拍照留痕 → 提交验收', style: TextStyle(fontSize: 11, color: Colors.white54, height: 1.4)),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2), decoration: const BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.all(Radius.circular(6))), child: Text('待执行 $zhiweiTodo', style: const TextStyle(fontSize: 10.5, color: Color(0xFF1FB573)))),
+                          const Spacer(),
+                          const Text('进入 →', style: TextStyle(fontSize: 11, color: Color(0xFF1FB573))),
+                        ]),
+                      ])),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
               _moduleCard(
                 context, store, modPatrol,
                 icon: Icons.fact_check_outlined,

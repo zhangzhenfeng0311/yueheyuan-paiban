@@ -18,6 +18,7 @@ import 'pdf_preview_page.dart';
 import 'branch_home_page.dart' show FireCheckFormPage;
 import 'commercial_merchant_list_page.dart' show CommercialMerchantListPage;
 import 'commercial_merchants.dart' show merchantTotal;
+import 'zhiwei_dispatch_page.dart' show ZhiweiDispatchPage;
 class SafetyPage extends StatefulWidget {
   final String project;
   final String viewMonth;
@@ -30,7 +31,7 @@ class SafetyPage extends StatefulWidget {
 class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateMixin {
   final Set<String> _expanded = {};
   String _status = 'open'; // open / pending / rectified / closed / all
-  int _innerTab = 0;   // 0=消防履职 1=隐患台账
+  int _innerTab = 0;   // 0=消防履职 1=隐患台账 2=秩维派单
   /// 隐患台账多选导出：false=普通浏览，true=勾选工单批量导出
   bool _hazardSelMode = false;
   final Set<String> _hazardSelected = <String>{};
@@ -44,7 +45,7 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _viewMonth = widget.viewMonth;
-    _innerTabController = TabController(length: 2, vsync: this)
+    _innerTabController = TabController(length: 3, vsync: this)
       ..addListener(() {
         if (_innerTab != _innerTabController.index) setState(() => _innerTab = _innerTabController.index);
       });
@@ -76,6 +77,7 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
           tabs: const [
             Tab(text: '消防履职', icon: Icon(Icons.checklist, size: 16)),
             Tab(text: '隐患台账', icon: Icon(Icons.warning_amber, size: 16)),
+            Tab(text: '秩维派单', icon: Icon(Icons.shield_outlined, size: 16)),
           ],
         ),
       ),
@@ -84,6 +86,7 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
         children: [
           _dutyTab(store, now),
           _hazardTab(store),
+          ZhiweiDispatchPage(project: _project),
         ],
       ),
       floatingActionButton: _innerTab == 1

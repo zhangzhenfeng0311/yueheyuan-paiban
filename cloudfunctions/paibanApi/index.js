@@ -33,6 +33,7 @@ const TABLE = {
   // 分公司环保（新增表，建表脚本 20261125150000 之前调用会优雅跳过）
   envItems: 'env_items', envContracts: 'env_contracts',
   govTickets: 'gov_tickets', // 综合治理台账（v15.2 起 App 可录入，超管专属）
+  zhiweiDispatches: 'zhiwei_dispatches', // 秩维标准作业派单（二级标准 · 执行→验收闭环）
 };
 
 // App(camelCase) -> PG(snake_case)
@@ -105,6 +106,14 @@ const FIELD_MAP = {
     // App 本地录入扩展字段
     bizFields: 'biz_fields', createdBy: 'created_by',
     createdAt: 'created_at', updatedAt: 'updated_at',
+  },
+  zhiweiDispatches: {
+    itemKey: 'item_key', itemName: 'item_name',
+    assigneeId: 'assignee_id', assigneeName: 'assignee_name',
+    creatorId: 'creator_id', creatorName: 'creator_name',
+    createdAt: 'created_at', submittedAt: 'submitted_at',
+    reviewAt: 'review_at', reviewBy: 'review_by', reviewNote: 'review_note',
+    hasIssue: 'has_issue', issueDesc: 'issue_desc', hazardId: 'hazard_id',
   },
 };
 // PG(snake_case) -> App(camelCase)
@@ -312,7 +321,10 @@ exports.main = async (event) => {
         const rows = await Promise.all(batch.map(k => fetchAll(k)));
         batch.forEach((k, j) => { fetched[k] = rows[j]; });
       }
-      const { users, tasks, orders, special, renoLedger, vehicles, nonmotorVehicles, fireChecklist, fireHazards, specialOps, passwordResets } = fetched;
+      // 秩维派单表：单独容错拉取，表未建/异常时返回空，绝不拖垮整条同步链路
+      try { fetched.zhiweiDispatches = await fetchAll('zhiweiDispatches'); }
+      catch (e) { console.warn('[paibanApi] zhiweiDispatches 读取跳过:', e && e.message || e); fetched.zhiweiDispatches = []; }
+      const { users, tasks, orders, special, renoLedger, vehicles, nonmotorVehicles, fireChecklist, fireHazards, specialOps, passwordResets, zhiweiDispatches } = fetched;
       // 墓碑 id 单列出来，App 据此删除本地记录
       const deleted = {
         users: users.filter(r => r.deleted).map(r => r.id),
@@ -326,6 +338,7 @@ exports.main = async (event) => {
         fireHazards: fireHazards.filter(r => r.deleted).map(r => r.id),
         specialOps: specialOps.filter(r => r.deleted).map(r => r.id),
         passwordResets: passwordResets.filter(r => r.deleted).map(r => r.id),
+        zhiweiDispatches: zhiweiDispatches.filter(r => r.deleted).map(r => r.id),
       };
       const outUsers = users.filter(r => !r.deleted).map(r => fromRow('users', r));
       const outTasks = tasks.filter(r => !r.deleted).map(r => fromRow('tasks', r));
@@ -338,6 +351,7 @@ exports.main = async (event) => {
       const outFireHazards = fireHazards.filter(r => !r.deleted).map(r => fromRow('fireHazards', r));
       const outSpecialOps = specialOps.filter(r => !r.deleted).map(r => fromRow('specialOps', r));
       const outPasswordResets = passwordResets.filter(r => !r.deleted).map(r => fromRow('passwordResets', r));
+      const outZhiweiDispatches = zhiweiDispatches.filter(r => !r.deleted).map(r => fromRow('zhiweiDispatches', r));
       // ⚠️ 不再把全量照片 base64 塞进 pull 响应：照片攒多后整体响应超过网关上限，
       // 直接导致 pull 504 Gateway Timeout —— 删除墓碑 / 状态 / 新申请全部同步失败
       // （表现：有提醒但看不到内容、删了别人还在、处理完仍显示待接单）。
@@ -356,6 +370,7 @@ exports.main = async (event) => {
         fireHazards: outFireHazards,
         specialOps: outSpecialOps,
         passwordResets: outPasswordResets,
+        zhiweiDispatches: outZhiweiDispatches,
         deleted,
         photoUrls,
         serverTime: Date.now(),
@@ -417,7 +432,7 @@ exports.main = async (event) => {
 
     if (action === 'push') {
       const result = {};
-      for (const kind of ['users', 'tasks', 'orders', 'special', 'renoLedger', 'vehicles', 'nonmotorVehicles', 'fireChecklist', 'fireHazards', 'specialOps', 'passwordResets', 'envItems', 'envContracts']) {
+      for (const kind of ['users', 'tasks', 'orders', 'special', 'renoLedger', 'vehicles', 'nonmotorVehicles', 'fireChecklist', 'fireHazards', 'specialOps', 'passwordResets', 'envItems', 'envContracts', 'zhiweiDispatches']) {
         const list = (body.data && body.data[kind]) || [];
         const table = TABLE[kind];
         let n = 0;
@@ -475,7 +490,7 @@ exports.main = async (event) => {
       // 工单/台账删除：服务端硬校验仅超级管理员（张振锋）可删。
       // 旧版本 App 即使绕过界面直接调本接口，普通管理员/执行人也会被拒绝，
       // 从云端杜绝「别人删单」和「删完又被旧设备补推复活」。
-      const TICKET_KINDS = ['tasks', 'orders', 'special', 'specialOps', 'fireHazards', 'vehicles', 'nonmotorVehicles'];
+      const TICKET_KINDS = ['tasks', 'orders', 'special', 'specialOps', 'fireHazards', 'vehicles', 'nonmotorVehicles', 'zhiweiDispatches'];
       if (TICKET_KINDS.includes(kind)) {
         const callerId = String(body.callerId || '').trim();
         if (!callerId) return fail('缺少 callerId，删除被拒绝', 'NO_CALLER');
