@@ -52,7 +52,7 @@ const Map<String, List<String>> kSpecialLedgerHeaders = {
     '整改照片', '复查照片', '执法现场照片', '创建人', '创建时间', '工单状态',
   ],
   specRenovation: [
-    '序号', '登记日期', '房号', '业主姓名', '联系电话',
+    '序号', '登记日期', '房号', '检查部门', '业主姓名', '联系电话',
     '装修公司', '装修开始日期', '装修结束日期', '巡查日期', '巡查人',
     '违规情况', '治理前照片', '处置方式', '处置人', '整改期限',
     '整改状态', '复查日期', '复查结果', '备注', '治理后照片',
@@ -383,6 +383,7 @@ Future<SpecialExportResult> exportSpecialLedger(
           '$line',
           s.foundDate,
           s.location,
+          _f(s, 'checkDept'),
           linked?.ownerName ?? _f(s, 'ownerName'),
           _f(s, 'phone'),
           _f(s, 'company'),

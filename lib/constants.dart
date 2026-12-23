@@ -364,6 +364,9 @@ const List<SpecType> kSpecTypes = [
   SpecType(specRenovation, '装修管理', '🛠️', 0xFF9B6BE8, '装修登记 → 现场巡查 → 竣工核验', [
     SpecCard('装修登记信息', [
       SpecField('foundDate', '登记日期', required: true, type: SpecFieldType.date),
+      SpecField('checkDept', '检查部门', required: true, type: SpecFieldType.picker,
+        options: const ['客服部', '秩维部', '工程部'],
+        tip: '📌 选择本次负责巡视的部门；导出装修台账时按部门核对谁巡视了、谁未巡视。'),
       SpecField('location', '房号', required: true, type: SpecFieldType.buildingUnit,
         hint: '如 5-2-401（楼栋-单元-房号），或 1201',
         tip: '🔒 房号以小区在册为准；小程序此栏为装修台账在册房号下拉，App 暂用手输楼栋/单元/房号，选填信息随工单留痕。'),

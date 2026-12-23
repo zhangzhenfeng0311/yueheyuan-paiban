@@ -256,9 +256,14 @@ class _SpecialCreatePageState extends State<SpecialCreatePage> {
           _controllers[f.key]!.text.isEmpty ? '请选择' : _controllers[f.key]!.text,
           () => _pickTime(f.key), Icons.access_time));
       case SpecFieldType.picker:
-        return _fieldGroup(f.label + requiredMark, _tapBox(
-          _controllers[f.key]!.text.isEmpty ? '请选择' : _controllers[f.key]!.text,
-          () => _pickOption(f), Icons.expand_more));
+        return _fieldGroup(f.label + requiredMark, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _tapBox(
+            _controllers[f.key]!.text.isEmpty ? '请选择' : _controllers[f.key]!.text,
+            () => _pickOption(f), Icons.expand_more),
+          if (f.tip.isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 5),
+              child: Text(f.tip, style: const TextStyle(fontSize: 10.5, color: Color(0xFFF0AA2C)))),
+        ]));
       case SpecFieldType.chips:
         return _fieldGroup(f.label + requiredMark, Wrap(spacing: 8, runSpacing: 8, children: f.options.map((o) {
           final on = (_chips[f.key] ?? []).contains(o);

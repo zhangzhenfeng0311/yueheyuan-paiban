@@ -621,6 +621,13 @@ class _SpecialListPageState extends State<SpecialListPage> {
                 Icon(Icons.place_outlined, size: 13, color: Colors.white38),
                 const SizedBox(width: 4),
                 Expanded(child: Text(s.location.isEmpty ? '未填位置' : s.location, style: const TextStyle(fontSize: 11.5, color: Colors.white60), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                if (s.bizType == specRenovation && (s.fields['checkDept'] ?? '').isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(left: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(color: const Color(0xFF9B6BE8).withOpacity(0.18), borderRadius: BorderRadius.circular(5)),
+                    child: Text(s.fields['checkDept']!, style: const TextStyle(fontSize: 10, color: Color(0xFFC7A5FF))),
+                  ),
               ]),
               // 复查信息行：仅已设复查日期的工单显示（未设保持列表干净）
               if (cd != null && cd.level != 'none' && cd.level != 'done' &&
