@@ -29,6 +29,26 @@ class _SpecialCreatePageState extends State<SpecialCreatePage> {
   late final SpecType _type;
   // 装修台账·在册房号下拉（仅 bizType=renovation 且台账非空时启用）
   String? _renoRoomNorm;
+  bool _deptPrefilled = false; // 检查部门按登录人所属部门预填（仅一次）
+
+  void _prefillCheckDept() {
+    if (_deptPrefilled) return;
+    _deptPrefilled = true;
+    final store = context.read<AppStore>();
+    final myDept = store.me.dept; // kefu/gongcheng/zhiwei/community/manager
+    if (myDept.isEmpty) return;
+    // 仅当检查部门字段的选项里含本部门中文名时预填，避免选项不一致填错
+    for (final card in _type.cards) {
+      for (final f in card.fields) {
+        if (f.key == 'checkDept' && f.type == SpecFieldType.picker) {
+          final label = deptLabel(myDept);
+          if (f.options.contains(label)) {
+            _controllers['checkDept']!.text = label;
+          }
+        }
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -193,6 +213,7 @@ class _SpecialCreatePageState extends State<SpecialCreatePage> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
+    _prefillCheckDept(); // 按登录人所属部门预填检查部门（一次性）
     final c = Color(_type.color);
     return Scaffold(
       appBar: AppBar(title: Text('新建${_type.name}工单'), backgroundColor: const Color(0xFF7D1A17)),
