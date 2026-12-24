@@ -1,10 +1,12 @@
-/// 通用照片组件：拍照 / 相册选图 → 自动加水印 → 缩略图预览（可删、可放大）
+/// 通用照片组件：拍照 / 相册选图 → 自动加水印 → 缩略图预览（可放大；已上传照片仅管理员/超级管理员可删除，普通用户不可删除）
 /// 用于巡视建单、执行反馈、内部开单、完工填报四处。
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'photo_service.dart';
 import 'photo_image.dart';
 import 'gallery_multi_picker_page.dart';
+import 'store.dart';
 
 class PhotoPickerWidget extends StatefulWidget {
   final List<String> paths;
@@ -62,6 +64,9 @@ class _PhotoPickerWidgetState extends State<PhotoPickerWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final store = context.read<AppStore>();
+    // 已上传照片不可被普通用户删除；仅管理员/超级管理员可删除（其他项目也遵循该规则）
+    final canDelete = store.me.isAdmin || store.me.isSuperAdmin;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         SizedBox(width: 76, child: Text(widget.label, style: const TextStyle(fontSize: 13, color: Colors.white70))),
@@ -90,19 +95,22 @@ class _PhotoPickerWidgetState extends State<PhotoPickerWidget> {
                   onTap: () => _preview(e.value),
                   child: Stack(children: [
                     ClipRRect(borderRadius: BorderRadius.circular(8), child: PhotoImage(e.value, width: 68, height: 68)),
-                    Positioned(right: 0, top: 0, child: GestureDetector(
-                      onTap: () {
-                        PhotoService.remove(e.value);
-                        widget.onChanged(widget.paths.where((p) => p != e.value).toList());
-                      },
-                      child: Container(padding: const EdgeInsets.all(3), decoration: const BoxDecoration(color: Color(0xFFD4302B), shape: BoxShape.circle), child: const Icon(Icons.close, size: 11, color: Colors.white)),
-                    )),
+                    if (canDelete)
+                      Positioned(right: 0, top: 0, child: GestureDetector(
+                        onTap: () {
+                          PhotoService.remove(e.value);
+                          widget.onChanged(widget.paths.where((p) => p != e.value).toList());
+                        },
+                        child: Container(padding: const EdgeInsets.all(3), decoration: const BoxDecoration(color: Color(0xFFD4302B), shape: BoxShape.circle), child: const Icon(Icons.close, size: 11, color: Colors.white)),
+                      )),
                   ]),
                 )),
           ]),
         ),
       if (widget.paths.isEmpty)
         const Padding(padding: EdgeInsets.only(top: 8, left: 76), child: Text('未添加照片（相册可一次多选，均自动带水印）', style: TextStyle(fontSize: 11, color: Colors.white38))),
+      if (widget.paths.isNotEmpty && !canDelete)
+        const Padding(padding: EdgeInsets.only(top: 6, left: 76), child: Text('已上传照片仅管理员/超级管理员可删除', style: TextStyle(fontSize: 11, color: Colors.white38))),
     ]);
   }
 }
