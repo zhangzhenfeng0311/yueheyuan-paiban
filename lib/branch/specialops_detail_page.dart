@@ -143,6 +143,45 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
         child: Text(t, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color ?? Colors.white)),
       );
 
+  /// 待审批阶段补传资料卡：只列当前还没拍照的资料项（如企安安报备截图），补拍后原地保存、不重置审批
+  Widget _supplementCard(BuildContext context, AppStore store, SpecialOpTicket so, List<OpDoc> docs) {
+    final me = store.me;
+    // 还没拍照的资料项（必填优先，再补选填缺失项）
+    final missing = docs.where((d) => (so.docPhotos[d.key] ?? const <String>[]).isEmpty).toList();
+    if (missing.isEmpty) return const SizedBox.shrink();
+    final picked = missing.map((d) => _resubmitDocs[d.key] ?? const <String>[]).map((l) => l.length).reduce((a, b) => a + b);
+    return _card([
+      _sectionTitle('补充资料（${missing.length} 项未拍照 · 如企安安报备截图）', color: const Color(0xFF5AA9F0)),
+      Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(_isSubmitterView(so, me) ? '给下列未拍照的资料项补拍/上传，保存后原地生效、无需重新申报。' : '管理员代为补充下列未拍照资料，保存后原地生效。',
+        style: const TextStyle(fontSize: 10.5, color: Color(0xFFFFD98A), height: 1.4))),
+      ..._resubmitDocCards(so, missing),
+      const SizedBox(height: 10),
+      SizedBox(height: 42, width: double.infinity, child: FilledButton(
+        onPressed: _busy ? null : () => _supplement(context, store, so, missing, picked),
+        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF3D8BF2)),
+        child: const Text('保存补充资料', style: TextStyle(fontSize: 13, color: Colors.white))
+      )),
+    ]);
+  }
+
+  Future<void> _supplement(BuildContext context, AppStore store, SpecialOpTicket so, List<OpDoc> targets, int picked) async {
+    if (picked == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先为至少一项资料拍照/上传再保存')));
+      return;
+    }
+    setState(() => _busy = true);
+    // 待审批补传：走 resubmitSpecialOp（pending→pending，只写 docPhotos 与留痕，不动审批人/批复时间）
+    final ok = await store.resubmitSpecialOp(so.id, docPhotos: _resubmitDocs, note: '补传资料 ${picked} 张（原地保存）');
+    if (mounted) {
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? '补充资料已保存，仍在待审批' : '保存失败，云端未写入，请重试')));
+    }
+  }
+
+  /// 是否申报人视角（决定补传区文案；与 build 内 isSubmitter 口径一致）
+  bool _isSubmitterView(SpecialOpTicket so, AppUser me) =>
+      so.submittedBy.isNotEmpty && (so.submittedBy == me.name || so.submittedBy == me.id);
+
   Future<void> _approve(BuildContext context, AppStore store, SpecialOpTicket so) async {
     final docs = opDocsOf(so.opType);
     final required = docs.where((d) => d.required).toList();
@@ -348,6 +387,8 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
     final canStart = so.status == soApproved && isSubmitter;
     final canComplete = so.status == soInProgress && (isAdmin || isSubmitter || so.startedBy == me.name);
     final canResubmit = so.status == soRejected && (isAdmin || isSubmitter);
+    // 待审批阶段允许补传资料（如企安安报备截图）：申报人本人或管理员都可补，补完原地回到待审批、不重置审批
+    final canSupplement = so.status == soPending && (isAdmin || isSubmitter);
     final showApproval = so.status == soApproved || so.status == soInProgress || so.status == soCompleted;
     final showStarted = so.status == soInProgress || so.status == soCompleted;
 
@@ -537,6 +578,9 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
         ]),
 
         // ============ 操作区（按状态 + 权限）============
+        if (canSupplement)
+          _supplementCard(context, store, so, docs),
+
         if (canApprove)
           _card([
             _sectionTitle('管理员批复', color: const Color(0xFFF0AA2C)),
