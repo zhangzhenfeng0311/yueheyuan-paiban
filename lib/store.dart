@@ -12,6 +12,7 @@ import 'photo_service.dart';
 import 'photo_repair.dart';
 import 'notify_sound.dart';
 import 'app_badge.dart';
+import 'keep_alive_service.dart';
 import 'location_service.dart';
 import 'branch/branch_constants.dart';
 import 'branch/specialops_constants.dart';
@@ -962,11 +963,24 @@ class AppStore extends ChangeNotifier {
     _pollTimer = Timer.periodic(_pollInterval, (_) => _pollOnce());
   }
 
-  /// App 进入后台：停轮询 + 停位置上报，省电省流量
+  /// App 进入后台：启动静默前台保活服务，让 20 秒轮询继续跑（后台也能语音提醒），
+  /// 只停员工位置上报省电；不再停轮询。
+  void enterBackground() {
+    if (!loggedIn) return;
+    KeepAliveService.start();
+    LocationReporter.instance.stop();
+    // 保险：若因异常导致定时器被停，后台重新拉起（不重建基线，避免历史单重复响铃）
+    if (_pollTimer == null && cloudEnabled) {
+      _pollTimer = Timer.periodic(_pollInterval, (_) => _pollOnce());
+    }
+  }
+
+  /// 退出登录 / 进程销毁：彻底停轮询、停位置上报、停保活服务
   void stopIncomingPolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
     LocationReporter.instance.stop();
+    KeepAliveService.stop();
   }
 
   Future<void> _pollOnce() async {

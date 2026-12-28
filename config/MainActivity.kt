@@ -34,12 +34,13 @@ class MainActivity : FlutterActivity() {
         private const val CRASH_CHANNEL = "yhy/crash"
         private const val BROWSER_CHANNEL = "yhy/browser"
         private const val BADGE_CHANNEL = "yhy_msg_badge"
+        private const val KEEPALIVE_CHANNEL = "yhy/keepalive"
         private const val BADGE_NOTIFICATION_ID = 1001
+        private var appContext: Context? = null
         private var lastRingtone: Ringtone? = null
         private var tts: TextToSpeech? = null          // 系统中文 TTS（不打包语音文件，包体不变）
         private var ttsReady = false
         private var pendingSpeech: String? = null   // TTS 初始化异步期间暂存播报词
-        private var badgePermissionRequested = false
 
         // 全局崩溃捕获：把崩溃栈写到 files/crash.log，下次启动由 Dart 读出来显示。
         // 装在 companion init 里，类一加载就生效，尽量早。
@@ -68,6 +69,27 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        appContext = applicationContext
+        // 后台新消息提醒保活：进入后台时启动前台服务，回前台时停止
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, KEEPALIVE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "start" -> {
+                        ensureNotificationPermission()
+                        BackgroundNotifyService.start(
+                            applicationContext,
+                            call.argument<String>("title") ?: "悦和园巡查派单",
+                            call.argument<String>("text") ?: "后台新消息提醒运行中"
+                        )
+                        result.success(true)
+                    }
+                    "stop" -> {
+                        BackgroundNotifyService.stop(applicationContext)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // 崩溃日志：Dart 启动时读上次崩溃栈，看完可清空
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CRASH_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -146,16 +168,30 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    /// 仅在前台（用户可见）时申请通知权限，避免后台启动服务时弹权限请求
+    private fun ensureNotificationPermission() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2001)
+            }
+        } catch (_: Exception) {}
+    }
+
     /// 有工单 → 中文语音播报；短震动保留。
     /// 手机缺中文语音包 / TTS 不可用时自动回退「系统通知铃声」，保证提醒不丢。
-    private fun speakWorkOrder(text: String) {
+    /// 全部走 companion 静态上下文，后台保活时即使 Activity 被回收也能播报。
+    private fun speakWorkOrder(text: String) = speakWorkOrderStatic(text)
+
+    private fun speakWorkOrderStatic(text: String) {
         if (text.isBlank()) return
+        val ctx = appContext ?: return
         vibrateShort()
         val engine = tts
         if (engine == null) {
             pendingSpeech = text
             try {
-                tts = TextToSpeech(applicationContext) { status ->
+                tts = TextToSpeech(ctx) { status ->
                     if (status != TextToSpeech.SUCCESS) {
                         ttsReady = false
                         pendingSpeech = null
@@ -215,9 +251,10 @@ class MainActivity : FlutterActivity() {
     /// 兜底：只响手机系统通知铃声（跟随用户铃声设置，不打包音频）
     private fun playToneOnly() {
         try {
+            val ctx = appContext ?: return
             lastRingtone?.stop()
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            lastRingtone = RingtoneManager.getRingtone(applicationContext, uri)
+            lastRingtone = RingtoneManager.getRingtone(ctx, uri)
             // 显式走通知音量，避免个别机型跟随媒体音量
             lastRingtone?.streamType = AudioManager.STREAM_NOTIFICATION
             lastRingtone?.play()
@@ -228,14 +265,15 @@ class MainActivity : FlutterActivity() {
 
     private fun vibrateShort() {
         try {
+            val ctx = appContext ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                val manager = ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
                 manager?.defaultVibrator?.vibrate(
                     VibrationEffect.createOneShot(280, VibrationEffect.DEFAULT_AMPLITUDE)
                 )
             } else {
                 @Suppress("DEPRECATION")
-                val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                val vibrator = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                 vibrator?.vibrate(VibrationEffect.createOneShot(280, VibrationEffect.DEFAULT_AMPLITUDE))
             }
         } catch (_: Exception) {
@@ -247,14 +285,12 @@ class MainActivity : FlutterActivity() {
     /// count<=0 撤销通知 = 角标消失；部分机型需在「设置-通知-桌面图标角标」里打开本应用。
     private fun setBadge(count: Int) {
         try {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            // Android 13+ 发通知需运行时授权；只申请一次，拒绝则不打扰
+            val ctx = appContext ?: return
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            // Android 13+ 发通知需运行时授权；授权在 keepalive start（前台）时申请，
+            // 这里只判断不申请，避免后台弹权限或崩溃。
             if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-                if (!badgePermissionRequested) {
-                    badgePermissionRequested = true
-                    requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2001)
-                }
+                ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
                 return
             }
             if (count <= 0) {
@@ -268,7 +304,7 @@ class MainActivity : FlutterActivity() {
                 ch.description = "派单与审核提醒的桌面角标"
                 nm.createNotificationChannel(ch)
             }
-            val intent = Intent(this, MainActivity::class.java).apply {
+            val intent = Intent(ctx, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -276,11 +312,11 @@ class MainActivity : FlutterActivity() {
             } else {
                 PendingIntent.FLAG_UPDATE_CURRENT
             }
-            val pi = PendingIntent.getActivity(this, 0, intent, piFlags)
+            val pi = PendingIntent.getActivity(ctx, 0, intent, piFlags)
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Notification.Builder(this, BADGE_CHANNEL)
+                Notification.Builder(ctx, BADGE_CHANNEL)
             } else {
-                @Suppress("DEPRECATION") Notification.Builder(this)
+                @Suppress("DEPRECATION") Notification.Builder(ctx)
             }
             val notification = builder
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
@@ -307,10 +343,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        try { tts?.shutdown() } catch (_: Exception) {}
-        tts = null
-        ttsReady = false
-        pendingSpeech = null
+        // 不在 Activity 销毁时 shutdown TTS：后台保活期间 Activity 可能被系统回收，
+        // 保留共享 TTS 实例，保证后台语音提醒不中断（进程退出时由系统统一回收）。
         super.onDestroy()
     }
 }

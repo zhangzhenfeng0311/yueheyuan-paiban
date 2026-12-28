@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- 桌面图标角标：新消息时通过通知数量显示小红点/数字 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- 后台新消息提醒：前台服务保活，防止后台进程被冻结导致收不到语音提示 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- 员工工作轨迹：前台定时采集 GPS 坐标 -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -39,6 +42,11 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- 后台新消息提醒保活服务（静默通知，不响铃不震动） -->
+        <service
+            android:name=".BackgroundNotifyService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"/>
         <meta-data android:name="flutterEmbedding" android:value="2"/>
     </application>
 </manifest>

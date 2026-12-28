@@ -73,10 +73,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final store = _store;
     if (store == null) return;
     if (state == AppLifecycleState.resumed) {
+      // 回前台：确保轮询在跑，并恢复员工位置上报
       store.startIncomingPolling();
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.detached) {
+    } else if (state == AppLifecycleState.paused) {
+      // 退后台：启动静默前台保活服务，保持消息轮询与新单语音提醒
+      store.enterBackground();
+    } else if (state == AppLifecycleState.detached) {
+      // 真正销毁：停轮询、停位置、停保活服务
       store.stopIncomingPolling();
     }
   }
