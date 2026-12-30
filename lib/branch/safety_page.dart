@@ -652,7 +652,10 @@ class _SafetyPageState extends State<SafetyPage> with SingleTickerProviderStateM
           if (rec.photos.isNotEmpty) ...[
             const Text('现场照片（留痕）', style: TextStyle(fontSize: 12, color: Colors.white70)),
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: rec.photos.map((p) => ClipRRect(borderRadius: BorderRadius.circular(8), child: PhotoImage(p, width: 84, height: 84))).toList()),
+            Wrap(spacing: 8, runSpacing: 8, children: rec.photos.map((p) => GestureDetector(
+              onTap: () => previewPhoto(context, p),
+              child: ClipRRect(borderRadius: BorderRadius.circular(8), child: PhotoImage(p, width: 84, height: 84)),
+            )).toList()),
           ] else if (!(it.code == 'D1' || it.code == 'D3'))
             const Text('⚠️ 历史打卡无照片，建议管理员撤销后补证据', style: TextStyle(fontSize: 11, color: Color(0xFFF0AA2C))),
           if (rec.pdfs.isNotEmpty) ...[
