@@ -30,7 +30,7 @@ const List<OpType> kOpTypes = [
   OpType('hotwork', '动火作业', '🔥', 0xFFC0392B),
   OpType('confined', '有限空间作业', '⚠️', 0xFF8E44AD),
   OpType('high_altitude', '高处作业（非吊绳）', '⛰️', 0xFF2980B9),
-  OpType('other', '其他特种作业', '📋', 0xFF7F8C8D),
+  OpType('other', '其他危险作业', '📋', 0xFF7F8C8D),
 ];
 
 OpType? opTypeOf(String key) {
@@ -54,7 +54,7 @@ class ExecStandard {
 
 const List<ExecStandard> kExecStandards = [
   ExecStandard('中华人民共和国安全生产法（2021修正）', '第30、43、49条',
-      '直接适用：特种作业持证上岗、危险作业专人现场管理、发包必须签安全生产管理协议'),
+      '直接适用：危险作业持证上岗、危险作业专人现场管理、发包必须签安全生产管理协议'),
   ExecStandard('中华人民共和国消防法', '第21条',
       '直接适用：动火作业须事先办理审批手续、落实消防安全措施'),
   ExecStandard('关于人员密集场所加强动火作业安全管理的通告', '消防〔2025〕20号',
@@ -77,7 +77,7 @@ const Map<String, List<String>> kOpCompliance = {
   ],
   'waterproof': [
     '热熔防水属动火，须办动火审批并清理周边可燃物（消防法第21条）',
-    '动火人员持焊接与热切割特种作业操作证（安全生产法第30条）',
+    '动火人员持焊接与热切割危险作业操作证（安全生产法第30条）',
     '现场配灭火器材、设专人监护（消防〔2025〕20号）',
   ],
   'hotwork': [
@@ -95,12 +95,12 @@ const Map<String, List<String>> kOpCompliance = {
     '发包作业须签安全生产管理协议（安全生产法第49条）',
   ],
   'high_altitude': [
-    '高处作业人员持特种作业操作证（安全生产法第30条）',
+    '高处作业人员持危险作业操作证（安全生产法第30条）',
     '吊篮/脚手架验收合格后方可作业，安全带高挂低用',
     '恶劣天气停止作业，设专人现场管理（安全生产法第43条）',
   ],
   'other': [
-    '对应特种作业人员持证上岗（安全生产法第30条）',
+    '对应危险作业人员持证上岗（安全生产法第30条）',
     '危险作业安排专人现场安全管理（安全生产法第43条）',
     '发包须签安全生产管理协议（安全生产法第49条）',
   ],
@@ -121,7 +121,7 @@ class OpDoc {
 final Map<String, List<OpDoc>> kOpDocSchemas = {
   'spiderman': [
     OpDoc('biz_license', '企业营业执照', icon: '📄', basis: '安全生产法第49条（核验承包方资质）'),
-    OpDoc('worker_certs', '吊绳操作证/高处作业证', icon: '🆔', basis: '安全生产法第30条（特种作业持证上岗）'),
+    OpDoc('worker_certs', '吊绳操作证/高处作业证', icon: '🆔', basis: '安全生产法第30条（危险作业持证上岗）'),
     OpDoc('equipment_docs', '吊绳/座板/安全绳检测报告', icon: '🔍', basis: 'GB 23525（悬吊装备检查）'),
     OpDoc('safety_plan', '专项施工方案', icon: '📋', basis: '安全生产法第43条（安全措施落实）'),
     OpDoc('emergency_plan', '应急预案', icon: '🚨', basis: '安全生产法第81条（应急预案）'),
@@ -136,7 +136,7 @@ final Map<String, List<OpDoc>> kOpDocSchemas = {
     OpDoc('biz_license', '企业营业执照', icon: '📄', basis: '安全生产法第49条'),
     OpDoc('qual_cert', '防水防腐保温工程专业承包资质', icon: '🏗️', basis: '安全生产法第49条（不得发包给无资质单位）'),
     OpDoc('safety_license', '安全生产许可证', icon: '🛡️', basis: '安全生产许可证条例'),
-    OpDoc('worker_certs', '特种作业人员操作证', icon: '🆔', basis: '安全生产法第30条'),
+    OpDoc('worker_certs', '危险作业人员操作证', icon: '🆔', basis: '安全生产法第30条'),
     OpDoc('safety_plan', '防水维修专项施工方案', icon: '📋', basis: '安全生产法第43条'),
     OpDoc('emergency_plan', '应急预案', icon: '🚨', basis: '安全生产法第81条'),
     OpDoc('health_reports', '人员体检报告', icon: '💊', basis: '高处作业健康管理要求'),
@@ -191,9 +191,9 @@ final Map<String, List<OpDoc>> kOpDocSchemas = {
   ],
   'other': [
     OpDoc('biz_license', '企业营业执照', icon: '📄', basis: '安全生产法第49条'),
-    OpDoc('qual_cert', '对应特种作业资质', icon: '🏗️', basis: '安全生产法第49条'),
+    OpDoc('qual_cert', '对应危险作业资质', icon: '🏗️', basis: '安全生产法第49条'),
     OpDoc('safety_license', '安全生产许可证', icon: '🛡️', basis: '安全生产许可证条例'),
-    OpDoc('worker_certs', '特种作业人员操作证', icon: '🆔', basis: '安全生产法第30条'),
+    OpDoc('worker_certs', '危险作业人员操作证', icon: '🆔', basis: '安全生产法第30条'),
     OpDoc('safety_plan', '专项施工方案+安全措施', icon: '📋', basis: '安全生产法第43条'),
     OpDoc('emergency_plan', '应急预案', icon: '🚨', basis: '安全生产法第81条'),
     OpDoc('guardian', '专人现场管理照片', icon: '🦺', basis: '安全生产法第43条【国标补项】'),

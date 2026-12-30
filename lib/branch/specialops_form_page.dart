@@ -155,7 +155,7 @@ class _SpecialOpFormPageState extends State<SpecialOpFormPage> {
           label: '资料照',
           kind: 'specialop_doc',
           metaBuilder: () => PhotoMeta(
-            project: '悦和园 · 特种作业资料',
+            project: '悦和园 · 危险作业资料',
             location: '${branchProjectName(_project)} · ${d.label}',
             shooter: context.read<AppStore>().me.name,
             note: '${opTypeLabel(_opType)}｜${_location.text.trim()}',
@@ -176,7 +176,7 @@ class _SpecialOpFormPageState extends State<SpecialOpFormPage> {
       return;
     }
     final me = context.read<AppStore>().me;
-    // 硬校验：无权项目不能提特种作业
+    // 硬校验：无权项目不能提危险作业
     if (!me.canSeeBranchProject(_project)) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('你没有「${branchProjectName(_project)}」的项目权限，无法在此申报'),
@@ -255,7 +255,7 @@ class _SpecialOpFormPageState extends State<SpecialOpFormPage> {
     final store = context.watch<AppStore>();
     final me = store.me;
     return Scaffold(
-      appBar: AppBar(title: const Text('申报特种作业'), backgroundColor: const Color(0xFF7D1A17)),
+      appBar: AppBar(title: const Text('申报危险作业'), backgroundColor: const Color(0xFF7D1A17)),
       body: ListView(padding: const EdgeInsets.all(14), children: [
         _standardCard(),
         _box('所属项目', _pickerBox(branchProjectName(_project), () async {

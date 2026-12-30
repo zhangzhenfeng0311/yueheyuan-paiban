@@ -497,7 +497,7 @@ class _SpecialOpsListPageState extends State<SpecialOpsListPage> with SingleTick
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SpecialOpFormPage())),
         backgroundColor: const Color(0xFFD4302B),
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('申报特种作业', style: TextStyle(color: Colors.white, fontSize: 12.5)),
+        label: const Text('申报危险作业', style: TextStyle(color: Colors.white, fontSize: 12.5)),
       ),
       body: Column(children: [
         Container(
@@ -506,8 +506,8 @@ class _SpecialOpsListPageState extends State<SpecialOpsListPage> with SingleTick
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
           decoration: BoxDecoration(color: const Color(0xFFE85C5C).withOpacity(0.12), borderRadius: BorderRadius.circular(9), border: Border.all(color: const Color(0xFFE85C5C).withOpacity(0.35))),
           child: Text(me.isAdmin
-              ? '🔴 各项目特种作业必须经你批复后才能开工；逐单核验公司必备资料，未批不得施工。'
-              : '🔴 特种作业须先在系统申报，经管理员批复后才能开工；未批不得施工。',
+              ? '🔴 各项目危险作业必须经你批复后才能开工；逐单核验公司必备资料，未批不得施工。'
+              : '🔴 危险作业须先在系统申报，经管理员批复后才能开工；未批不得施工。',
               style: const TextStyle(fontSize: 10.5, color: Color(0xFFFFB3AE), height: 1.4)),
         ),
         _selBar(store, _rowsOf(_tab.index, store)),
@@ -522,7 +522,7 @@ class _SpecialOpsListPageState extends State<SpecialOpsListPage> with SingleTick
                   const SizedBox(height: 10),
                   Text('${_filters[i]}暂无记录', style: const TextStyle(fontSize: 12, color: Colors.white38)),
                   const SizedBox(height: 6),
-                  const Text('点右下角「申报特种作业」新增', style: TextStyle(fontSize: 10.5, color: Colors.white24)),
+                  const Text('点右下角「申报危险作业」新增', style: TextStyle(fontSize: 10.5, color: Colors.white24)),
                 ]));
               }
               return ListView.builder(padding: const EdgeInsets.fromLTRB(12, 6, 12, 90), itemCount: rows.length, itemBuilder: (_, n) => _ticketCard(context, rows[n], store));

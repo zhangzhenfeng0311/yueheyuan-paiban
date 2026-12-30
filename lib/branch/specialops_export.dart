@@ -241,7 +241,7 @@ Future<SpecialOpsExportResult> exportSelectedSpecialOpsExcel(
   final now = DateTime.now();
   final stamp = '${_fmtDay(now)} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
   sheet.appendRow([TextCellValue(
-      '金海燕物业 · 特种作业工单台账｜导出时间 $stamp｜共 ${tickets.length} 单｜六类照片（申报现场/完工现场/四级巡查/逐项资料）已嵌入对应单元格')]);
+      '金海燕物业 · 危险作业工单台账｜导出时间 $stamp｜共 ${tickets.length} 单｜六类照片（申报现场/完工现场/四级巡查/逐项资料）已嵌入对应单元格')]);
   sheet.appendRow(heads.map((h) => TextCellValue(h)).toList());
 
   // 照片列加宽
@@ -295,7 +295,7 @@ Future<SpecialOpsExportResult> exportSelectedSpecialOpsExcel(
   final xlsx = XlsxEmbedder.embed(raw, photos.images);
 
   final dir = await getTemporaryDirectory();
-  final name = '悦和园特种作业工单台账_${sorted.length}单_含照片.xlsx';
+  final name = '悦和园危险作业工单台账_${sorted.length}单_含照片.xlsx';
   final file = File('${dir.path}/$name');
   await file.writeAsBytes(xlsx);
   await Share.shareXFiles([XFile(file.path)], subject: name);

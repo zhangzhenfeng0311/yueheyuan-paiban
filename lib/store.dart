@@ -116,9 +116,9 @@ class AppStore extends ChangeNotifier {
   /// 待审核数量（常驻显示，只要没处理就一直在，不依赖响铃基线）
   int pendingRegCount = 0;      // 待审核注册
   int pendingResetCount = 0;    // 待审批密码重置
-  int pendingOpApprovalCount = 0; // 待审批特种作业
+  int pendingOpApprovalCount = 0; // 待审批危险作业
   String pendingApprovalTitle = '';
-  /// 最近一条待审批的类型：reg=新人 / reset=密码重置 / specialop=特种作业
+  /// 最近一条待审批的类型：reg=新人 / reset=密码重置 / specialop=危险作业
   /// 首页红条按这个类型直达对应审批界面，不再一律跳系统管理
   String pendingApprovalKind = '';
   int get pendingApprovalCount => pendingRegCount + pendingResetCount + pendingOpApprovalCount;
@@ -336,7 +336,7 @@ class AppStore extends ChangeNotifier {
           fixed++;
         }
       }
-      // 特种作业（申报照 + 资料照 + 完工照）
+      // 危险作业（申报照 + 资料照 + 完工照）
       for (final s in specialOps) {
         final j = s.toJson();
         final changed = await PhotoRepair.repairJsonPhotos(j, listKeys: const ['photos', 'completionPhotos'], mapKeys: const ['docPhotos']);
@@ -992,7 +992,7 @@ class AppStore extends ChangeNotifier {
       final myId = currentUserId;
       if (myId.isEmpty) return;
 
-      // 0) 墓碑即时同步：别的设备删掉的工单/巡视单/特种作业，本机立刻移除，
+      // 0) 墓碑即时同步：别的设备删掉的工单/巡视单/危险作业，本机立刻移除，
       //    不等全量 pull（pull 曾因照片过大 504，导致删除一直同步不过来）。
       final del = d['deleted'] as Map<String, dynamic>?;
       bool tombChanged = false;
@@ -1094,8 +1094,8 @@ class AppStore extends ChangeNotifier {
           final lastMs = _statusNotifyCooldown[coolKey] ?? 0;
           if (isStatusNotifyCooling(lastMs, nowMs, cooldownMs: _statusCooldownMs)) continue;
           String? headline;
-          if (status == soApproved) headline = '你的特种作业已批准：$title';
-          if (status == soRejected) headline = '你的特种作业被驳回：$title';
+          if (status == soApproved) headline = '你的危险作业已批准：$title';
+          if (status == soRejected) headline = '你的危险作业被驳回：$title';
           if (headline == null) continue;
           fresh.add({'id': id, 'title': headline});
           _statusNotifyCooldown[coolKey] = nowMs;
@@ -1998,7 +1998,7 @@ class AppStore extends ChangeNotifier {
     return '$prefix 字第${seq.toString().padLeft(3, '0')}号';
   }
 
-  /// 申报特种作业（提交即进入待审批，只有批准后才能施工）
+  /// 申报危险作业（提交即进入待审批，只有批准后才能施工）
   Future<SpecialOpTicket> addSpecialOp(SpecialOpTicket t) async {
     final now = DateTime.now();
     final row = SpecialOpTicket(

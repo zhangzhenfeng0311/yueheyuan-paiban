@@ -129,7 +129,7 @@ class ModuleGatePage extends StatelessWidget {
                     Text([
                       if (store.pendingRegCount > 0) '新人注册 ${store.pendingRegCount}',
                       if (store.pendingResetCount > 0) '密码重置 ${store.pendingResetCount}',
-                      if (store.pendingOpApprovalCount > 0) '特种作业 ${store.pendingOpApprovalCount}',
+                      if (store.pendingOpApprovalCount > 0) '危险作业 ${store.pendingOpApprovalCount}',
                     ].join(' · '), style: const TextStyle(fontSize: 11, color: Color(0xFFF4D9A4))),
                     if (store.pendingApprovalTitle.isNotEmpty) ...[
                       const SizedBox(height: 4),

@@ -32,7 +32,7 @@ class NotifySound {
     final returned = <String>[];
     final accepted = <String>[]; // 验收通过闭环：通知接单人
     final opApproved = <String>[]; // 危险作业审批通过：通知申报人
-    final opRejected = <String>[]; // 特种作业被驳回：通知申报人
+    final opRejected = <String>[]; // 危险作业被驳回：通知申报人
     for (final raw in titles) {
       final t = raw.trim();
       if (t.isEmpty) continue;
@@ -42,9 +42,9 @@ class NotifySound {
         returned.add(t.substring(t.indexOf('：') + 1));
       } else if (t.startsWith('你的单已验收通过：') || t.startsWith('你的巡视单已复查通过：')) {
         accepted.add(t.substring(t.indexOf('：') + 1));
-      } else if (t.startsWith('你的特种作业已批准：')) {
+      } else if (t.startsWith('你的危险作业已批准：')) {
         opApproved.add(t.substring(t.indexOf('：') + 1));
-      } else if (t.startsWith('你的特种作业被驳回：')) {
+      } else if (t.startsWith('你的危险作业被驳回：')) {
         opRejected.add(t.substring(t.indexOf('：') + 1));
       } else {
         newOrders.add(t);

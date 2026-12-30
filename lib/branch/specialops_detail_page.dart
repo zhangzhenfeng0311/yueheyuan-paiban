@@ -122,7 +122,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
           PhotoPickerWidget(
             paths: paths, label: '补充${d.label}', kind: 'specialop_doc',
             metaBuilder: () => PhotoMeta(
-              project: '悦和园 · 特种作业补照',
+              project: '悦和园 · 危险作业补照',
               location: '${branchProjectName(so.project)} ${so.location}',
               shooter: so.submittedBy.isNotEmpty ? so.submittedBy : '申报人', note: '${so.permitNo} · ${d.label}',
             ),
@@ -219,7 +219,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => StatefulBuilder(builder: (dctx, setDlg) => AlertDialog(
-        title: const Text('驳回特种作业申报'),
+        title: const Text('驳回危险作业申报'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('勾选不合格 / 缺失的资料照片项（申报人可据此补充后重提）：', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
@@ -351,7 +351,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
         PhotoPickerWidget(
           paths: photos, label: '巡查照片', kind: 'specialop',
           metaBuilder: () => PhotoMeta(
-            project: '悦和园 · 特种作业$label',
+            project: '悦和园 · 危险作业$label',
             location: '${branchProjectName(so.project)} ${so.location}',
             shooter: store.me.name, note: so.permitNo,
           ),
@@ -636,7 +636,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
             const Padding(padding: EdgeInsets.only(bottom: 10), child: Text('🔒 公司要求：完工现场照不少于 4 张（作业前/中/后/清场各角度），并填写验收人签字与验收说明。', style: TextStyle(fontSize: 10.5, color: const Color(0x99FFFFFF), height: 1.4))),
             PhotoPickerWidget(
               paths: _completionPhotos, label: '完工现场照', kind: 'specialop',
-              metaBuilder: () => PhotoMeta(project: '悦和园 · 特种作业完工验收', location: '${branchProjectName(so.project)} ${so.location}', shooter: me.name, note: so.permitNo),
+              metaBuilder: () => PhotoMeta(project: '悦和园 · 危险作业完工验收', location: '${branchProjectName(so.project)} ${so.location}', shooter: me.name, note: so.permitNo),
               onChanged: (v) => setState(() => _completionPhotos = v),
             ),
             const SizedBox(height: 10),
