@@ -186,7 +186,19 @@ class _InternalDetailPageState extends State<InternalDetailPage> {
     if (o.status == woClosed) {
       return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF1FB573).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: const Text('✅ 本单已验收闭环，全程留痕。', style: TextStyle(color: Color(0xFF6EE0AC), fontSize: 13)));
     }
-    return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('当前身份（${store.me.name}）无操作权限，请联系系统管理员处理。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
+    if (o.status == woPending) {
+      return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('本单处于待接单：需「${store.userName(o.assigneeId)}」登录后点「接单」推进；开单人不能接自己的单，避免验收失去留痕意义。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
+    }
+    if (o.status == woAccepted) {
+      return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('本单处于待到场：需接单人「${store.userName(o.assigneeId)}」登录后点「已到现场」。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
+    }
+    if (o.status == woArrived) {
+      return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('本单处于待完工：需接单人「${store.userName(o.assigneeId)}」登录后填报完成情况并提交。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
+    }
+    if (o.status == woDone) {
+      return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('本单处于待验收：需开单人「${store.userName(o.creatorId)}」登录后验收闭环；超管也可代为验收。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
+    }
+    return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFFF0AA2C).withOpacity(0.1), borderRadius: BorderRadius.circular(12)), child: Text('当前身份（${store.me.name}）无对应操作权限。', style: const TextStyle(color: Color(0xFFF0AA2C), fontSize: 12)));
   }
 
   Widget _card(List<Widget> children) => Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF1A1D24), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children));
