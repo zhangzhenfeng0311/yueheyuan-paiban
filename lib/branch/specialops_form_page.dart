@@ -1,4 +1,4 @@
-/// 特种作业审批 · 申报页
+/// 危险作业审批 · 申报页
 /// 照搬画布 specialops-api 口径：选项目 / 作业类型 / 承包商 / 期限 / 现场照 + 资料清单清单提示
 /// 提交即进入「待审批」，只有管理员批准后才能施工。
 
@@ -297,7 +297,7 @@ class _SpecialOpFormPageState extends State<SpecialOpFormPage> {
         const SizedBox(height: 2),
         PhotoPickerWidget(
           paths: _photos, label: '现场照片', kind: 'specialop',
-          metaBuilder: () => PhotoMeta(project: '悦和园 · 特种作业审批', location: '${branchProjectName(_project)} ${_location.text.trim()}', shooter: me.name, note: opTypeLabel(_opType)),
+          metaBuilder: () => PhotoMeta(project: '悦和园 · 危险作业审批', location: '${branchProjectName(_project)} ${_location.text.trim()}', shooter: me.name, note: opTypeLabel(_opType)),
           onChanged: (v) => setState(() => _photos = v),
         ),
         const SizedBox(height: 18),

@@ -36,7 +36,7 @@ class AppStore extends ChangeNotifier {
   List<FireCheckRecord> fireChecklist = [];
   /// 分公司消防隐患台账（派单→整改→复核闭环）
   List<FireHazard> fireHazards = [];
-  /// 特种作业审批台账（申报→审批→施工→完工验收闭环）
+  /// 危险作业审批台账（申报→审批→施工→完工验收闭环）
   List<SpecialOpTicket> specialOps = [];
   /// 密码重置申请（忘记密码 → 管理员审批后新密码生效）
   List<PasswordResetRequest> passwordResets = [];
@@ -262,7 +262,7 @@ class AppStore extends ChangeNotifier {
       } catch (_) { govTickets = []; }
     }
     govLastSyncAt = sp.getString(_kGovLastSync) ?? '';
-    // 特种作业审批台账
+    // 危险作业审批台账
     final soRaw = sp.getString(_kSpecialOps);
     if (soRaw != null) {
       try {
@@ -446,7 +446,7 @@ class AppStore extends ChangeNotifier {
       if (cfc != null) fireChecklist = cfc;
       final cfh = (data['fireHazards'] as List?)?.map((e) => FireHazard.fromJson(Map<String, dynamic>.from(e))).toList();
       if (cfh != null) fireHazards = cfh;
-      // 特种作业审批台账
+      // 危险作业审批台账
       final cso = (data['specialOps'] as List?)?.map((e) => SpecialOpTicket.fromJson(Map<String, dynamic>.from(e))).toList();
       if (cso != null) specialOps = cso;
       // 密码重置申请
@@ -1072,7 +1072,7 @@ class AppStore extends ChangeNotifier {
       scan(d['tasks'] as List?, true);
       scan(d['orders'] as List?, false);
 
-      // C) 特种作业审批状态变化：审批通过/驳回了申报人 → 通知提交人并触发全量同步。
+      // C) 危险作业审批状态变化：审批通过/驳回了申报人 → 通知提交人并触发全量同步。
       //    提交方字段是名字（submittedBy），用 me.name 匹配；key 加 so: 前缀避免与工单 id 撞。
       void scanSpecialOps(List<dynamic>? rows) {
         for (final e in rows ?? const <dynamic>[]) {
@@ -1988,7 +1988,7 @@ class AppStore extends ChangeNotifier {
 
   String _now() => DateTime.now().toString().slice(0, 16);
 
-  // ============ 特种作业审批（申报 → 审批 → 施工 → 完工验收）============
+  // ============ 危险作业审批（申报 → 审批 → 施工 → 完工验收）============
 
   /// 生成许可证编号 JHY-DBE-XKZ-GC[YYYY]字第NNN号（按年内已建单数自增）
   String _genPermitNo() {

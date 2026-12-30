@@ -31,7 +31,7 @@ class NotifySound {
     final verify = <String>[];
     final returned = <String>[];
     final accepted = <String>[]; // 验收通过闭环：通知接单人
-    final opApproved = <String>[]; // 特种作业审批通过：通知申报人
+    final opApproved = <String>[]; // 危险作业审批通过：通知申报人
     final opRejected = <String>[]; // 特种作业被驳回：通知申报人
     for (final raw in titles) {
       final t = raw.trim();
@@ -58,8 +58,8 @@ class NotifySound {
     if (verify.isNotEmpty) parts.add('您有待验收的工单，请及时处理');
     if (returned.isNotEmpty) parts.add('您的工单被退回，请查看');
     if (accepted.isNotEmpty) parts.add('您的工单已验收通过，已闭环');
-    if (opApproved.isNotEmpty) parts.add('您的特种作业审批已通过，可以开工');
-    if (opRejected.isNotEmpty) parts.add('您的特种作业审批被驳回，请补充资料后重提');
+    if (opApproved.isNotEmpty) parts.add('您的危险作业审批已通过，可以开工');
+    if (opRejected.isNotEmpty) parts.add('您的危险作业审批被驳回，请补充资料后重提');
     if (approvalNew) parts.add('您有新的审批申请，请及时处理');
     if (parts.isEmpty) return '';
     final msg = parts.join('。');

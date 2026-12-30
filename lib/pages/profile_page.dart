@@ -116,7 +116,7 @@ class ProfilePage extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         _workGroup(
-          context, '特种作业审批', Icons.engineering_outlined, const Color(0xFF8E44AD),
+          context, '危险作业审批', Icons.engineering_outlined, const Color(0xFF8E44AD),
           myOps.length, openOps,
           '我申报 ${myOps.where((s) => s.submittedBy == me.name || s.submittedBy == myId).length} · 我审批 ${myOps.where((s) => s.approvedBy == me.name).length}',
           myOps.map((s) => _row(

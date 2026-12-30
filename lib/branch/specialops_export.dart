@@ -1,4 +1,4 @@
-/// 特种作业审批记录 Excel 导出（周期筛选 + 逐项资料照片嵌格）
+/// 危险作业审批记录 Excel 导出（周期筛选 + 逐项资料照片嵌格）
 /// 每一次审批动作（批准 / 驳回）单独一行；尚待审批的申报也保留一行。
 /// 每项必备资料单独一列，照片直接嵌在该列单元格里，一眼对应 9 项资料。
 
@@ -54,9 +54,9 @@ String _fmtDay(DateTime d) =>
 String _periodText(DateTime? start, DateTime? end) =>
     start == null ? '全部' : '${_fmtDay(start)}至${_fmtDay(end ?? start)}';
 
-/// 施工中三级巡查照片列（与详情页 kInspections 的 key 一一对应）
-const List<String> kInspHeads = ['工程部/秩维部巡查照', '项目经理巡查照', '分公司副经理巡查照'];
-const List<String> kInspKeys = ['insp_engineering', 'insp_manager', 'insp_branch'];
+/// 施工中四级巡查照片列（与详情页 kInspections 的 key 一一对应）
+const List<String> kInspHeads = ['工程部巡查照', '秩维部巡查照', '项目经理巡查照', '分公司副经理巡查照'];
+const List<String> kInspKeys = ['insp_engineering', 'insp_zhiwei', 'insp_manager', 'insp_branch'];
 
 const List<String> _baseHeads = [
   '序号', '许可证编号', '项目', '作业类型', '作业地点', '施工单位', '联系人', '联系电话',
@@ -127,7 +127,7 @@ Future<SpecialOpsExportResult> exportSpecialOpsExcel(
   final stamp = '${_fmtDay(now)} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
   final period = _periodText(startDate, endDate);
   sheet.appendRow([TextCellValue(
-      '金海燕物业 · 特种作业审批记录｜周期 $period｜导出时间 $stamp｜共 ${scoped.length} 条审批｜照片已嵌入对应单元格')]);
+      '金海燕物业 · 危险作业审批记录｜周期 $period｜导出时间 $stamp｜共 ${scoped.length} 条审批｜照片已嵌入对应单元格')]);
   sheet.appendRow(heads.map((h) => TextCellValue(h)).toList());
 
   // 照片列加宽
@@ -179,7 +179,7 @@ Future<SpecialOpsExportResult> exportSpecialOpsExcel(
   final xlsx = XlsxEmbedder.embed(raw, photos.images);
 
   final dir = await getTemporaryDirectory();
-  final name = '悦和园特种作业审批记录_${period}_含照片.xlsx';
+  final name = '悦和园危险作业审批记录_${period}_含照片.xlsx';
   final file = File('${dir.path}/$name');
   await file.writeAsBytes(xlsx);
   await Share.shareXFiles([XFile(file.path)], subject: name);
@@ -241,7 +241,7 @@ Future<SpecialOpsExportResult> exportSelectedSpecialOpsExcel(
   final now = DateTime.now();
   final stamp = '${_fmtDay(now)} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
   sheet.appendRow([TextCellValue(
-      '金海燕物业 · 特种作业工单台账｜导出时间 $stamp｜共 ${tickets.length} 单｜六类照片（申报现场/完工现场/三级巡查/逐项资料）已嵌入对应单元格')]);
+      '金海燕物业 · 特种作业工单台账｜导出时间 $stamp｜共 ${tickets.length} 单｜六类照片（申报现场/完工现场/四级巡查/逐项资料）已嵌入对应单元格')]);
   sheet.appendRow(heads.map((h) => TextCellValue(h)).toList());
 
   // 照片列加宽

@@ -1,4 +1,4 @@
-/// 特种作业审批 · 详情页
+/// 危险作业审批 · 详情页
 /// 申报信息 → 公司必备资料清单核对 → 管理员审批 → 施工 → 完工验收 → 流转留痕
 /// 核心红线：状态为 pending / rejected 时一律不得施工，页面顶部常驻红条提示。
 
@@ -28,10 +28,13 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
   final _completionNote = TextEditingController();
   List<String> _completionPhotos = [];
 
-  /// 施工中三级巡查定义（照片存 docPhotos[key]，人/说明/时间进 history）
+  /// 施工中四级巡查定义（照片存 docPhotos[key]，人/说明/时间进 history）
+  /// v17.8 起将「工程部 / 秩维部巡查」拆为「工程部巡查」「秩维部巡查」两张独立卡
   static const List<Map<String, String>> kInspections = [
-    {'key': 'insp_engineering', 'label': '工程部 / 秩维部巡查', 'icon': '🛠️', 'color': '5AA9F0',
+    {'key': 'insp_engineering', 'label': '工程部巡查', 'icon': '🛠️', 'color': '5AA9F0',
      'hint': '巡查施工现场安全措施、人员持证、防护到位、作业票执行情况'},
+    {'key': 'insp_zhiwei', 'label': '秩维部巡查', 'icon': '🛡️', 'color': '2EC4A6',
+     'hint': '秩维部巡查现场秩序、隐患提示、整改要求及作业执行情况'},
     {'key': 'insp_manager', 'label': '项目经理巡查', 'icon': '👷', 'color': 'F0AA2C',
      'hint': '项目经理现场巡查意见、发现问题及整改要求'},
     {'key': 'insp_branch', 'label': '分公司副经理巡查', 'icon': '🏢', 'color': 'B388FF',
@@ -254,7 +257,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
   }
 
   Future<void> _complete(BuildContext context, AppStore store, SpecialOpTicket so) async {
-    // 完工前三级巡查必须全部留痕（每板块至少 1 张照片并已点保存）
+    // 完工前四级巡查必须全部留痕（每板块至少 1 张照片并已点保存）
     final unsaved = kInspections.where((d) {
       final k = d['key']!;
       return (_inspPhotos[k] ?? []).isNotEmpty && (so.docPhotos[k] ?? []).isEmpty;
@@ -265,7 +268,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
     }
     final missing = kInspections.where((d) => (so.docPhotos[d['key']!] ?? []).isEmpty).map((d) => d['label']!).toList();
     if (missing.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('完工前须完成三级巡查并各上传至少 1 张照片：${missing.join('、')}')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('完工前须完成四级巡查并各上传至少 1 张照片：${missing.join('、')}')));
       return;
     }
     if (_completionPhotos.length < 4) {
@@ -306,6 +309,18 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
     }
   }
 
+  /// 历史兼容：v17.8 前统一叫「工程部 / 秩维部巡查」；拆开后新卡片要兼容旧 history 的展示
+  List<Map<String, String>> _historyMatchesFor(String label, SpecialOpTicket so) {
+    switch (label) {
+      case '工程部巡查':
+        return so.history.where((h) => h['action'] == '工程部巡查' || h['action'] == '工程部 / 秩维部巡查' || h['action'] == '工程部/秩维部巡查').toList();
+      case '秩维部巡查':
+        return so.history.where((h) => h['action'] == '秩维部巡查' || h['action'] == '工程部 / 秩维部巡查' || h['action'] == '工程部/秩维部巡查').toList();
+      default:
+        return so.history.where((h) => h['action'] == label).toList();
+    }
+  }
+
   /// 单个巡查板块卡片：editable=true 可传照片/填说明/保存；否则只读展示留痕
   Widget _inspCard(BuildContext context, AppStore store, SpecialOpTicket so, Map<String, String> def, bool editable) {
     final k = def['key']!;
@@ -315,7 +330,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
     _inspBy.putIfAbsent(k, () => TextEditingController(text: store.me.name));
     _inspNotes.putIfAbsent(k, () => TextEditingController());
     final photos = _inspPhotos[k]!;
-    final saved = so.history.where((h) => h['action'] == label).toList();
+    final saved = _historyMatchesFor(label, so);
     final last = saved.isEmpty ? null : saved.last;
 
     return _card([
@@ -393,7 +408,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
     final showStarted = so.status == soInProgress || so.status == soCompleted;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('特种作业审批详情'), backgroundColor: const Color(0xFF7D1A17), actions: [
+      appBar: AppBar(title: const Text('危险作业审批详情'), backgroundColor: const Color(0xFF7D1A17), actions: [
         if (isAdmin)
           IconButton(
             icon: const Icon(Icons.delete_outline),
@@ -549,7 +564,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
             _info('开工时间', _fmt(so.startedAt)),
           ]),
 
-        // 完工后三级巡查留痕为只读展示（施工中在操作区显示可编辑卡片）
+        // 完工后四级巡查留痕为只读展示（施工中在操作区显示可编辑卡片）
         if (so.status == soCompleted)
           ...kInspections.map((d) => _inspCard(context, store, so, d, false)),
 
@@ -610,7 +625,7 @@ class _SpecialOpDetailPageState extends State<SpecialOpDetailPage> {
         if (canComplete) ...[
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 4),
-            child: Text('施工中巡查留痕（三级巡查均须上传照片，完工前完成）', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF9CCBFA))),
+            child: Text('施工中巡查留痕（四级巡查均须上传照片，完工前完成）', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF9CCBFA))),
           ),
           ...kInspections.map((d) => _inspCard(context, store, so, d, true)),
         ],

@@ -65,7 +65,7 @@ const String modInternal = 'internal';
 const String modSpecial = 'special';   // 轻量专项治理台账（复用巡视派单权限）
 const String modVehicle = 'vehicle';   // 车辆查询（机动车台账 + 非机动车存放，复用巡视派单权限）
 const String modBranch = 'branch';     // 分公司管理（安全管理：消防履职+隐患闭环 / 环保管理：工程项目+合同）
-const String modSpecialOps = 'specialops'; // 特种作业审批（各项目申报 → 管理员批复 → 施工 → 完工验收）
+const String modSpecialOps = 'specialops'; // 危险作业审批（各项目申报 → 管理员批复 → 施工 → 完工验收）
 const String modGov = 'gov';           // 综合治理台账（从画布/工单台账两个网站拉镜像，超管专属）
 
 class ModuleMeta {
@@ -89,7 +89,7 @@ const List<ModuleMeta> kPermModules = [
   ModuleMeta(modSpecial,    '专项治理台账','违停/非机动车/堆物/群租/违建/装修', 0xFF1FB573, '📋'),
   ModuleMeta(modVehicle,    '车辆管理',   '机动车/非机动车台账',          0xFF3D8BF2, '🚗'),
   ModuleMeta(modBranch,     '分公司管理', '安全管理 + 环保管理',          0xFFE85C5C, '🔥'),
-  ModuleMeta(modSpecialOps, '特种作业审批','各项目申报→批复→施工→验收',   0xFF8E44AD, '🦺'),
+  ModuleMeta(modSpecialOps, '危险作业审批','各项目申报→批复→施工→验收',   0xFF8E44AD, '🦺'),
   ModuleMeta(modGov,        '综合治理台账','对接画布+工单台账两网站',    0xFFC0392B, '🏛️'),
 ];
 

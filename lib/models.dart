@@ -558,7 +558,7 @@ class NonmotorVehicle {
       );
 }
 
-/// 特种作业审批申请（对齐画布 specialops-api：6 类作业 + 资料清单 + 审批状态机）
+/// 危险作业审批申请（对齐画布 specialops-api：6 类作业 + 资料清单 + 审批状态机）
 /// 流程：申报(pending) → 批准(approved)/驳回(rejected) → 施工(in_progress) → 完工验收(completed)
 /// 只有「已批准」后才能开始施工；完工必须带现场完工照片 + 验收人签字。
 class SpecialOpTicket {

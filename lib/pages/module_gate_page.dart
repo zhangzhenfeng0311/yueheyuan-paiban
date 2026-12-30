@@ -258,7 +258,7 @@ class ModuleGatePage extends StatelessWidget {
               _moduleCard(
                 context, store, modSpecialOps,
                 icon: Icons.engineering_outlined,
-                title: '特种作业审批',
+                title: '危险作业审批',
                 desc: '各项目申报 → 管理员核验资料批复 → 施工 → 完工验收（未批不得施工）',
                 count: soPendingCount, countLabel: '待批复',
                 color: const Color(0xFF8E44AD),

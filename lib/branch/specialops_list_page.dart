@@ -1,4 +1,4 @@
-/// 特种作业审批 · 台账列表
+/// 危险作业审批 · 台账列表
 /// 各项目申报入口 + 状态筛选（全部/待审批/已批准/施工中/已完工/已驳回）
 /// 管理员默认落在「待审批」，方便逐单核验资料并批复。
 
@@ -459,7 +459,7 @@ class _SpecialOpsListPageState extends State<SpecialOpsListPage> with SingleTick
     return Scaffold(
       backgroundColor: const Color(0xFF101218),
       appBar: AppBar(
-        title: const Text('特种作业审批台账'),
+        title: const Text('危险作业审批台账'),
         backgroundColor: const Color(0xFF7D1A17),
         actions: [
           IconButton(
