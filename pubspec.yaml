@@ -22,7 +22,7 @@ dependencies:
   image_picker: ^1.1.2            # 拍照/选图
   file_picker: ^8.0.3             # 选择本地 xlsx 文件（装修台账导入）
   http: ^1.2.2                    # 云端接口预留
-  photo_manager: ^3.12.0
+  photo_manager: 3.12.0
   image: ^4.3.0
   geolocator: 10.1.1          # 员工工作轨迹：前台定时采集 GPS 坐标上报（固定版本兼容老构建）
   # 不内嵌百度地图 SDK：其 Flutter 插件 native 核心类在本工程打包环境下未进 dex，
