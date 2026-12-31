@@ -65,7 +65,7 @@ class _EntryPageState extends State<EntryPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(width: 52, height: 52, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.hub, color: Colors.white, size: 28)),
                 const SizedBox(height: 16),
-                const Text('悦和园 · 物业派单工作台', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+                const Text('悦和园 · 社区物业派单工作台', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
                 const SizedBox(height: 8),
                 const Text('请使用用户名和密码登录', style: TextStyle(fontSize: 13, color: Colors.white70)),
               ]),

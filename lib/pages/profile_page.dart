@@ -212,7 +212,7 @@ class ProfilePage extends StatelessWidget {
           style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 46), backgroundColor: const Color(0xFFD4302B)),
         ),
         const SizedBox(height: 16),
-        Center(child: Text('悦和园 · 物业派单工作台  $kAppVersion', style: const TextStyle(fontSize: 11, color: Colors.white38))),
+        Center(child: Text('悦和园 · 社区物业派单工作台  $kAppVersion', style: const TextStyle(fontSize: 11, color: Colors.white38))),
       ]),
     );
   }

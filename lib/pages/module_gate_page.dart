@@ -65,12 +65,10 @@ class ModuleGatePage extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               // 标题行右侧：版本号（用户指定位置，截图红框处）
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Expanded(child: Text('悦和园 · 物业派单工作台', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white))),
+                const Expanded(child: Text('悦和园 · 社区物业派单工作台', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white))),
                 Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(8)), child: Text(kAppVersion, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white))),
               ]),
-              const SizedBox(height: 6),
-              const Text('请选择要使用的系统', style: TextStyle(fontSize: 12.5, color: Colors.white70)),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               Row(children: [
                 // 点头像/姓名 → 个人中心（我涉及的工单 / 密码 / 部门 / 电话 / 提示音试听）
                 GestureDetector(
