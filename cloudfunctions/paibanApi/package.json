@@ -4,6 +4,6 @@
   "description": "悦和园社区物业日常巡查派单系统云端接口",
   "main": "index.js",
   "dependencies": {
-    "@cloudbase/node-sdk": "^3.9.0"
+    "@cloudbase/node-sdk": "^3.19.0"
   }
 }

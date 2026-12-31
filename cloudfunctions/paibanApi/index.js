@@ -20,8 +20,10 @@
  *   govPush 把巡视工单推到画布综合治理看板（单向推送，需配置 GOV_SYNC_URL）
  */
 const cloud = require('@cloudbase/node-sdk');
+const { SCENES, buildScanPrompt } = require('./compliance_rules');
 
-const app = cloud.init({ env: cloud.SYMBOL_CURRENT_ENV });
+// AI 视觉分析可能需要 10~40 秒，SDK 超时给足（云函数自身超时 60 秒）
+const app = cloud.init({ env: cloud.SYMBOL_CURRENT_ENV, timeout: 55000 });
 const db = app.rdb();
 
 const TABLE = {
@@ -223,6 +225,60 @@ async function fetchAll(kind) {
     from += LIMIT;
   }
   return out;
+}
+
+// ---- 拍照合规扫描：调用 CloudBase AI 多模态模型，按物业标准库逐项核查 ----
+// 多模态候选模型（按环境 AI+ 已开通的模型自动命中，无需改代码）
+const SCAN_MODELS = [
+  'deepseek-v4.1-flash-1214', 'deepseek-v4.1-flash', 'deepseek-v4-pro',
+  'hy4', 'hy4-flash', 'hy3', 'glm-5.3-flash', 'qwen4-max',
+];
+const SCAN_DISCLAIMER = 'AI 辅助识别，须现场人工复核确认；不作为合规证明或免责依据';
+
+async function callScanModel(messages) {
+  const ai = app.ai();
+  const model = ai.createModel('cloudbase');
+  const errors = [];
+  for (const name of SCAN_MODELS) {
+    try {
+      const res = await model.generateText({ model: name, messages, temperature: 0.1 });
+      const text = (res && res.text) || '';
+      if (text) return { text, model: name };
+      errors.push(name + ': 空返回');
+    } catch (e) {
+      const detail = (e && e.response && (e.response.data || e.response.statusText)) || (e && e.data) || '';
+      errors.push(name + ': ' + ((e && e.message) || String(e)) + (detail ? ' [' + JSON.stringify(detail).slice(0, 300) + ']' : ''));
+    }
+  }
+  const err = new Error('视觉模型不可用: ' + errors.join(' | '));
+  err.code = 'AI_UNAVAILABLE';
+  throw err;
+}
+
+function parseScanJson(text) {
+  let s = String(text || '').trim();
+  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) s = fence[1].trim();
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('模型未返回 JSON: ' + s.slice(0, 120));
+  const obj = JSON.parse(s.slice(a, b + 1));
+  const issues = (Array.isArray(obj.issues) ? obj.issues : []).map(x => ({
+    item: String(x.item || '检查项'),
+    observed: String(x.observed || ''),
+    violation: String(x.violation || ''),
+    basis: String(x.basis || '物业安全管理制度'),
+    fix: String(x.fix || ''),
+    dept: ['客服部', '工程部', '秩维部'].includes(x.dept) ? x.dept : '工程部',
+    severity: ['high', 'mid', 'low'].includes(x.severity) ? x.severity : 'mid',
+  }));
+  return {
+    sceneCode: String(obj.sceneCode || 'general'),
+    sceneName: String(obj.sceneName || '通用物业安全检查'),
+    summary: String(obj.summary || ''),
+    issues,
+    okItems: (Array.isArray(obj.okItems) ? obj.okItems : []).map(String),
+    uncertain: (Array.isArray(obj.uncertain) ? obj.uncertain : []).map(String),
+  };
 }
 
 exports.main = async (event) => {
@@ -670,6 +726,59 @@ exports.main = async (event) => {
         await db.from('paiban_photos').delete().in('id', ids.slice(i, i + 40));
       }
       return ok({ deleted: ids.length });
+    }
+
+    // 视觉模型可用性探针（不传照片，用于排查环境 AI+ 是否开通）
+    if (action === 'complianceProbe') {
+      try {
+        const r = await callScanModel([
+          { role: 'user', content: [{ type: 'text', text: '只回复两个字：正常' }] },
+        ]);
+        return ok({ ok: true, model: r.model, text: r.text.slice(0, 50) });
+      } catch (e) {
+        return fail(e.message || String(e), e.code || 'AI_UNAVAILABLE');
+      }
+    }
+
+    // 拍照合规扫描：fileID 为已上传的 cimg://xxx，scene/note 可选
+    if (action === 'complianceScan') {
+      const fileID = String(body.fileID || '');
+      if (!isCloudImg(fileID)) return fail('缺少有效照片 fileID(cimg://)', 'BAD_PARAM');
+      const id = imgId(fileID);
+      let row = null;
+      try {
+        const r = await db.from('paiban_photos').select('id,b64,content_type').eq('id', id).limit(1);
+        row = (r.data && r.data[0]) || null;
+      } catch (e) {
+        return fail('读取照片失败: ' + (e.message || String(e)), 'DB_FAIL');
+      }
+      if (!row || !row.b64) return fail('照片不存在或尚未上传完成', 'PHOTO_MISSING');
+      if (row.b64.length > 5 * 1024 * 1024) return fail('照片过大，请压缩后重拍（上限约 3.7MB）', 'PHOTO_TOO_LARGE');
+      const dataUrl = `data:${row.content_type || 'image/jpeg'};base64,${row.b64}`;
+      const prompt = buildScanPrompt(body.scene || '', body.note || '');
+      try {
+        const r = await callScanModel([
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: dataUrl } },
+            ],
+          },
+        ]);
+        const parsed = parseScanJson(r.text);
+        return ok({
+          ...parsed,
+          model: r.model,
+          fileID,
+          disclaimer: SCAN_DISCLAIMER,
+          scannedAt: new Date().toISOString(),
+          sceneOptions: SCENES.map(s => ({ code: s.code, name: s.name, dept: s.dept })),
+        });
+      } catch (e) {
+        console.error('[paibanApi] complianceScan 失败:', e && e.message || e);
+        return fail(e.message || String(e), e.code || 'SCAN_FAIL');
+      }
     }
 
     if (action === 'govPush') {

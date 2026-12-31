@@ -239,4 +239,42 @@ class CloudApi {
       return null;
     }
   }
+
+  /// 拍照合规扫描：探测云端视觉模型是否已开通
+  static Future<Map<String, dynamic>> complianceProbe() async {
+    try {
+      final resp = await http
+          .post(Uri.parse(baseUrl),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({'action': 'complianceProbe'}))
+          .timeout(const Duration(seconds: 40));
+      return jsonDecode(resp.body) as Map<String, dynamic>;
+    } catch (e) {
+      return {'success': false, 'message': '连接失败: $e', 'code': 'NETWORK'};
+    }
+  }
+
+  /// 拍照合规扫描：传已上传照片 fileID(cimg://)，可选场景与补充信息。
+  /// 返回 {success, data? / message?, code?}，视觉模型耗时较长，超时给 90 秒。
+  static Future<Map<String, dynamic>> complianceScan(
+    String fileID, {
+    String scene = '',
+    String note = '',
+  }) async {
+    try {
+      final resp = await http
+          .post(Uri.parse(baseUrl),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'action': 'complianceScan',
+                'fileID': fileID,
+                'scene': scene,
+                'note': note,
+              }))
+          .timeout(const Duration(seconds: 90));
+      return jsonDecode(resp.body) as Map<String, dynamic>;
+    } catch (e) {
+      return {'success': false, 'message': '连接失败: $e', 'code': 'NETWORK'};
+    }
+  }
 }

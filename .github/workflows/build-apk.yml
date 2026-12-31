@@ -142,6 +142,6 @@ jobs:
       - name: 上传 APK 安装包
         uses: actions/upload-artifact@v4
         with:
-          name: 悦和园巡查派单-v18.0-后台保活提醒版
+          name: 悦和园巡查派单-v19.0-拍照合规扫描版
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 90
