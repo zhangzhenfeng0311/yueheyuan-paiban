@@ -228,30 +228,39 @@ async function fetchAll(kind) {
 }
 
 // ---- 拍照合规扫描：调用 CloudBase AI 多模态模型，按物业标准库逐项核查 ----
-// 多模态候选模型（按环境 AI+ 已开通的模型自动命中，无需改代码）
-const SCAN_MODELS = [
-  'deepseek-v4.1-flash-1214', 'deepseek-v4.1-flash', 'deepseek-v4-pro',
-  'hy4', 'hy4-flash', 'hy3', 'glm-5.3-flash', 'qwen4-max',
+// 多模态候选模型组：个人版不消耗套餐资源点，优先命中自定义免费视觉模型组
+// 按顺序逐组逐模型探测，命中第一个真正支持图片输入的即可
+const SCAN_MODEL_GROUPS = [
+  { group: 'zhipu-vision', models: ['glm-4.6v-flash', 'glm-4v-flash'] },
+  { group: 'hunyuan-exp', models: ['hy4-flash', 'hy4'] },
+  { group: 'cloudbase', models: [
+    'hy4-flash', 'glm-5.3-flash', 'deepseek-v4.1-flash', 'qwen4-max',
+  ] },
 ];
 const SCAN_DISCLAIMER = 'AI 辅助识别，须现场人工复核确认；不作为合规证明或免责依据';
 
 async function callScanModel(messages) {
   const ai = app.ai();
-  const model = ai.createModel('cloudbase');
   const errors = [];
-  for (const name of SCAN_MODELS) {
-    try {
-      const res = await model.generateText({ model: name, messages, temperature: 0.1 });
-      const text = (res && res.text) || '';
-      if (text) return { text, model: name };
-      errors.push(name + ': 空返回');
-    } catch (e) {
-      const detail = (e && e.response && (e.response.data || e.response.statusText)) || (e && e.data) || '';
-      errors.push(name + ': ' + ((e && e.message) || String(e)) + (detail ? ' [' + JSON.stringify(detail).slice(0, 300) + ']' : ''));
+  for (const g of SCAN_MODEL_GROUPS) {
+    let model;
+    try { model = ai.createModel(g.group); }
+    catch (e) { errors.push(g.group + ': ' + (e && e.message || String(e))); continue; }
+    for (const name of g.models) {
+      try {
+        const res = await model.generateText({ model: name, messages, temperature: 0.1 });
+        const text = (res && res.text) || '';
+        if (text) return { text, model: name, group: g.group };
+        errors.push(g.group + '/' + name + ': 空返回');
+      } catch (e) {
+        const detail = (e && e.response && (e.response.data || e.response.statusText)) || (e && e.data) || (e && e.code) || '';
+        errors.push(g.group + '/' + name + ': ' + ((e && e.message) || String(e)) + (detail ? ' [' + JSON.stringify(detail).slice(0, 300) + ']' : ''));
+      }
     }
   }
   const err = new Error('视觉模型不可用: ' + errors.join(' | '));
   err.code = 'AI_UNAVAILABLE';
+  err.raw = errors[0] || '';
   throw err;
 }
 
@@ -730,11 +739,15 @@ exports.main = async (event) => {
 
     // 视觉模型可用性探针（不传照片，用于排查环境 AI+ 是否开通）
     if (action === 'complianceProbe') {
+      // 用真实图片输入探测，避免纯文本模型误判为可用
       try {
         const r = await callScanModel([
-          { role: 'user', content: [{ type: 'text', text: '只回复两个字：正常' }] },
+          { role: 'user', content: [
+            { type: 'text', text: '这张图片是什么颜色？只回复颜色名' },
+            { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC' } },
+          ] },
         ]);
-        return ok({ ok: true, model: r.model, text: r.text.slice(0, 50) });
+        return ok({ ok: true, model: r.model, group: r.group, text: r.text.slice(0, 50) });
       } catch (e) {
         return fail(e.message || String(e), e.code || 'AI_UNAVAILABLE');
       }
